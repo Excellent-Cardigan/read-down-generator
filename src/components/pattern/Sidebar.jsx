@@ -1,8 +1,6 @@
 
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import SizeSelector from './SizeSelector';
-import GenreSelector from './GenreSelector';
-import ColorPalette from './ColorPalette';
 import BookUploader from './BookUploader';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
 import FolderImagePicker from './FolderImagePicker';
@@ -19,8 +17,6 @@ import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import PropTypes from 'prop-types';
 import { useDebounce } from '../../hooks/useDebounce';
-import summerPaletteData from '../../data/2025-summer-palette-by-genre.json';
-import fallPaletteData from '../../data/2025-fall-palette-by-genre.json';
 import { fetchAIPrompts, generateAIBackground } from '@/services/api';
 
 const DownloadButtons = React.memo(function DownloadButtons({
@@ -77,10 +73,9 @@ function Sidebar({
   setSelectedSizeKey,
   activeSizeKey,
   colors,
-  setColors,
   selectedGenre,
   onGenreChange,
-  // genreColors, // available but using currentPalette instead
+  genreColors,
   images,
   setImages,
   backgroundStyle,
@@ -108,7 +103,6 @@ function Sidebar({
   onAIBackgroundGenerated,
   onColorsExtracted,
 }) {
-  const [paletteSeason, setPaletteSeason] = React.useState('Summer');
   const [pickerStyle, setPickerStyle] = React.useState(null);
   const [uploadOpen, setUploadOpen] = React.useState(false);
   const [showAIPromptPicker, setShowAIPromptPicker] = useState(false);
@@ -155,16 +149,6 @@ function Sidebar({
     }
   };
 
-  
-  // Choose the palette based on toggle
-  const currentPalette = paletteSeason === 'Summer' ? summerPaletteData : fallPaletteData;
-
-  // When palette or genre changes, update colors
-  React.useEffect(() => {
-    if (selectedGenre && currentPalette[selectedGenre]) {
-      setColors(currentPalette[selectedGenre]);
-    }
-  }, [paletteSeason, selectedGenre, currentPalette, setColors]);
 
   const isCollection = !!collections[selectedSizeKey];
   const patternKeys = useMemo(() => (
@@ -242,46 +226,42 @@ function Sidebar({
           </div>
           
           <div className="pc-palette-card bg-background rounded-lg border border-border/50 p-4 space-y-4">
-            {/* Season & Genre Selection */}
-            <div className="space-y-3">
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Season & Genre</Label>
-                <div className="flex items-center gap-2 mb-2">
-                  <Button
-                    onClick={() => setPaletteSeason('Summer')}
-                    className={`h-7 px-3 text-xs border border-border bg-background text-foreground hover:bg-[#756f66] hover:text-white transition-all${paletteSeason === 'Summer' ? ' bg-[#473f39e6] text-white border-none shadow-sm' : ''}`}
-                  >
-                    Summer
-                  </Button>
-                  <Button
-                    onClick={() => setPaletteSeason('Fall')}
-                    className={`h-7 px-3 text-xs border border-border bg-background text-foreground hover:bg-[#756f66] hover:text-white transition-all${paletteSeason === 'Fall' ? ' bg-[#473f39e6] text-white border-none shadow-sm' : ''}`}
-                  >
-                    Fall
-                  </Button>
-                </div>
-              </div>
-              
-              {/* Genre Selection with visual connection */}
-              <div className="space-y-2">
-                <GenreSelector
-                  selectedGenre={selectedGenre}
-                  onGenreChange={onGenreChange}
-                  genreColors={currentPalette}
-                />
+            <div className="space-y-2">
+              <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Winter 2027</Label>
+              <div className="pc-genre-list flex flex-col gap-1">
+                {Object.entries(genreColors).map(([genreName, [darkColor, lightColor]]) => {
+                  const isSelectedGenre = genreName === selectedGenre;
+                  return (
+                    <button
+                      key={genreName}
+                      type="button"
+                      onClick={() => onGenreChange(genreName)}
+                      aria-pressed={isSelectedGenre}
+                      className={`pc-genre-row flex items-center gap-3 w-full px-2 py-1.5 rounded-md text-left text-sm transition-colors ${isSelectedGenre ? 'bg-[#473f39e6] text-white' : 'text-foreground hover:bg-muted'}`}
+                    >
+                      <span className="pc-genre-pair relative w-6 h-6 flex-shrink-0">
+                        <span className="absolute top-0 left-0 w-4 h-4" style={{ backgroundColor: darkColor }} />
+                        <span className="absolute bottom-0 right-0 w-4 h-4" style={{ backgroundColor: lightColor }} />
+                      </span>
+                      <span>{genreName}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            
-            {/* Color Swatches */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Current Colors</Label>
-                <span className="text-xs text-muted-foreground">{colors.length}/8 colors</span>
+
+            <div className="space-y-2">
+              <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Current Colors</Label>
+              <div className="pc-current-colors flex flex-wrap items-center gap-2">
+                {colors.map((currentColor) => (
+                  <span
+                    key={currentColor}
+                    className="pc-current-swatch w-8 h-8 rounded-full border-2 border-white shadow-sm"
+                    style={{ backgroundColor: currentColor }}
+                    title={currentColor}
+                  />
+                ))}
               </div>
-              <ColorPalette 
-                colors={colors}
-                setColors={setColors}
-              />
             </div>
           </div>
         </div>
@@ -573,7 +553,6 @@ Sidebar.propTypes = {
   setSelectedSizeKey: PropTypes.func.isRequired,
   activeSizeKey: PropTypes.string.isRequired,
   colors: PropTypes.array.isRequired,
-  setColors: PropTypes.func.isRequired,
   selectedGenre: PropTypes.string.isRequired,
   onGenreChange: PropTypes.func.isRequired,
   genreColors: PropTypes.object.isRequired,
