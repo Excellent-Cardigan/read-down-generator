@@ -592,6 +592,7 @@ export default function PatternGenerator() {
           patterns={compositedPatterns}
           isRendering={isRendering}
           selectedSizeKey={selectedSizeKey}
+          sizes={SIZES}
           collections={COLLECTIONS}
           onActiveSizeKeyChange={useCallback((key) => actions.setActiveSizeKey(key), [actions])}
           emailVariant={emailVariant}
