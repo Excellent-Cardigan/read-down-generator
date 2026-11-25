@@ -5,6 +5,39 @@ import { Button } from '@/components/ui/button';
 import { ImageIcon, ArrowLeft, ArrowRight, Loader2, LayoutGrid, Square, Download, Maximize2, X } from 'lucide-react';
 import PropTypes from 'prop-types';
 
+const BENTO_AREA_BY_ITEM_ID = {
+  '2000x380': 'landing',
+  '1200x628': 'homepage',
+  '1080x1080': 'email',
+  '1080x1080-text': 'emailtext',
+  '1080x1080-books': 'emailbooks',
+  '1080x1350': 'igpost',
+  '1080x1920': 'story',
+};
+
+const BENTO_LAYOUTS = {
+  'all-sizes': {
+    columns: '1fr 1fr 0.75fr',
+    rows: '0.7fr 1.3fr 1.3fr',
+    areas: ['landing landing story', 'homepage email story', 'igpost igpost story'],
+  },
+  'all-sizes-both': {
+    columns: '1fr 1fr 1fr 0.9fr',
+    rows: '0.7fr 1.3fr 1.3fr',
+    areas: ['landing landing landing story', 'homepage emailtext emailbooks story', 'igpost igpost igpost story'],
+  },
+  'read-down-suite': {
+    columns: '1.9fr 1fr',
+    rows: '0.7fr 1.3fr',
+    areas: ['landing landing', 'homepage email'],
+  },
+  'read-down-suite-both': {
+    columns: '1.9fr 1fr 1fr',
+    rows: '0.7fr 1.3fr',
+    areas: ['landing landing landing', 'homepage emailtext emailbooks'],
+  },
+};
+
 function downloadPreviewItem(previewItem) {
   const downloadLink = document.createElement('a');
   downloadLink.href = previewItem.src;
@@ -37,6 +70,19 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
       return [{ id: sizeKey, sizeKey, label: size.name, dimensions, width: size.width, src: patterns[sizeKey] }];
     }).filter((previewItem) => Boolean(previewItem.src));
   }, [isCollection, collections, selectedSizeKey, sizes, emailVariant, patterns]);
+
+  const bentoGridStyle = useMemo(() => {
+    const hasEmailVariants = previewItems.some((previewItem) => previewItem.id === '1080x1080-text');
+    const bentoLayout = BENTO_LAYOUTS[`${selectedSizeKey}${hasEmailVariants ? '-both' : ''}`];
+    if (!bentoLayout) {
+      return { gridTemplateColumns: `repeat(${Math.max(previewItems.length, 1)}, minmax(0, 1fr))`, gridTemplateRows: 'minmax(0, 1fr)' };
+    }
+    return {
+      gridTemplateColumns: bentoLayout.columns,
+      gridTemplateRows: bentoLayout.rows,
+      gridTemplateAreas: bentoLayout.areas.map((areaRow) => `"${areaRow}"`).join(' '),
+    };
+  }, [previewItems, selectedSizeKey]);
 
   const hasMultipleItems = previewItems.length > 1;
   const effectiveViewMode = hasMultipleItems ? viewMode : 'single';
@@ -119,14 +165,18 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
                <p>This may take a moment.</p>
             </motion.div>
           ) : previewItems.length > 0 && effectiveViewMode === 'grid' ? (
-            <motion.div key="grid" className="pc-asset-grid w-full h-full overflow-y-auto pt-12" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
+            <motion.div key="grid" className="pc-asset-grid w-full h-full pt-12" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <div className="pc-asset-bento grid gap-3 w-full h-full" style={bentoGridStyle}>
                 {previewItems.map((previewItem, itemIndex) => (
-                  <div key={previewItem.id} className="pc-asset-tile group flex flex-col rounded-2xl bg-background border border-border overflow-hidden">
+                  <div
+                    key={previewItem.id}
+                    className="pc-asset-tile group relative min-w-0 min-h-0 rounded-2xl bg-muted/40 overflow-hidden"
+                    style={bentoGridStyle.gridTemplateAreas ? { gridArea: BENTO_AREA_BY_ITEM_ID[previewItem.id] } : undefined}
+                  >
                     <button
                       type="button"
                       onClick={() => openLightbox(itemIndex)}
-                      className="pc-asset-tile-image relative aspect-square w-full flex items-center justify-center p-3 bg-muted/40 cursor-zoom-in"
+                      className="pc-asset-tile-image absolute inset-3 flex items-center justify-center cursor-zoom-in"
                       aria-label={`View ${previewItem.label} larger`}
                     >
                       <img
@@ -135,18 +185,18 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
                         className="max-w-full max-h-full object-contain rounded-md shadow-md"
                       />
                     </button>
-                    <div className="pc-asset-tile-footer flex items-center justify-between gap-2 px-3 py-2">
+                    <div className="pc-asset-tile-overlay absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-3 pt-8 pb-2 bg-gradient-to-t from-black/70 to-transparent text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-foreground truncate">{previewItem.label}</p>
-                        <p className="text-xs text-muted-foreground">{previewItem.dimensions}</p>
+                        <p className="text-sm font-medium truncate">{previewItem.label}</p>
+                        <p className="text-xs text-white/70">{previewItem.dimensions}</p>
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openLightbox(itemIndex)} aria-label={`Zoom ${previewItem.label}`} title="View larger">
+                        <button type="button" className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-white/20" onClick={() => openLightbox(itemIndex)} aria-label={`Zoom ${previewItem.label}`} title="View larger">
                           <Maximize2 className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => downloadPreviewItem(previewItem)} aria-label={`Download ${previewItem.label}`} title="Download this size">
+                        </button>
+                        <button type="button" className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-white/20" onClick={() => downloadPreviewItem(previewItem)} aria-label={`Download ${previewItem.label}`} title="Download this size">
                           <Download className="w-4 h-4" />
-                        </Button>
+                        </button>
                       </div>
                     </div>
                   </div>
