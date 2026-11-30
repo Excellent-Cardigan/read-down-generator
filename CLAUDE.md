@@ -56,7 +56,7 @@ Handled by `src/hooks/useKeyboardShortcuts.js`: `Ctrl/Cmd+Enter` (render), `Ctrl
 
 ### Component structure
 
-- `src/components/pattern/` — feature components: `Sidebar` (includes the Winter 2027 genre list and read-only current colors), `PatternPreview` (bento grid / single view, full-screen lightbox with Fit/100%, per-asset download), `SizeSelector`, `ImageUploader`, `BookUploader`
+- `src/components/pattern/` — feature components: `Sidebar` (flat white section cards, Winter 2027 genre list, read-only current colors), `PatternPreview` (equal-height horizontal rail, slide-up spec sheet drawer, full-screen lightbox with Fit/100%, per-asset download), `SizeSelector`, `ImageUploader`, `BookUploader`
 - `src/components/ui/` — generic Radix UI wrapper components (button, dialog, select, toast, etc.)
 
 ### Sizes & collections
@@ -67,6 +67,6 @@ Defined as constants at the top of `PatternGenerator.jsx`. A "size" is a `{width
 
 Defined in `src/data/2027-winter-palette-by-genre.json` and imported into `PatternGenerator.jsx` as `GENRE_COLORS_OBJ`. Each of the 13 genres maps to a `[dark, light]` pair from PRH's "Coming Soon — Winter 2027" palette. Selecting a genre replaces `colors` with its pair; there is no custom color editing. Colors extracted from uploaded book covers can still replace or be added to the current colors.
 
-### Asset preview layouts
+### Asset preview
 
-`BENTO_LAYOUTS` at the top of `PatternPreview.jsx` defines a `grid-template-areas` layout per collection (`all-sizes`, `read-down-suite`, plus `-both` variants when the email size renders text and books versions). `BENTO_AREA_BY_ITEM_ID` maps pattern keys to area names. Collections or selections without a layout fall back to equal columns.
+`PatternPreview.jsx` shows rendered assets in a horizontal rail, sorted narrowest to widest, all at one height measured from the viewport with a `ResizeObserver`. The "Specs" button opens a drawer with a spec table (pixels, ratio, channel from `CHANNEL_BY_SIZE_KEY`, and file type/size read from each image's blob). Clicking any asset opens the lightbox.

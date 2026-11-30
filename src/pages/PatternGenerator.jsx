@@ -596,6 +596,7 @@ export default function PatternGenerator() {
           collections={COLLECTIONS}
           onActiveSizeKeyChange={useCallback((key) => actions.setActiveSizeKey(key), [actions])}
           emailVariant={emailVariant}
+          selectedGenre={selectedGenre}
         />
       </CanvasErrorBoundary>
       <ProgressIndicator

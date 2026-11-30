@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Wand2, Loader2, Terminal, Scaling, Download, Book, LayoutTemplate, Type, EyeOff, Square, CheckSquare, Palette, Layers, Upload, Sparkles } from 'lucide-react';
+import { Wand2, Loader2, Terminal, Download, EyeOff, Square, CheckSquare, Upload, Sparkles } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
@@ -188,47 +188,33 @@ function Sidebar({
   // Note: Overlay alpha is now updated manually via the "Update Opacity" button
 
   return (
-    <div className="pc-sidebar w-full md:w-1/3 lg:w-1/4 bg-muted border-r border-border h-screen overflow-y-auto flex flex-col gap-5 min-h-full"
-      style={{ 
+    <div className="pc-sidebar w-full md:w-1/3 lg:w-1/4 bg-muted border-r border-border h-screen overflow-y-auto flex flex-col gap-4 px-4 pt-5 min-h-full"
+      style={{
         contain: 'layout paint',
         scrollbarGutter: 'stable'
       }}
     >
-      <header className="pc-sidebar-header px-5 pt-4">
-        <h1 className="text-2xl font-bold text-foreground/90 tracking-tight">Background Generator</h1>
-        <p className="text-sm text-muted-foreground">Create unique background patterns for your assets.</p>
+      <header className="pc-sidebar-header flex flex-col gap-0.5 px-1">
+        <h1 className="text-[22px] leading-tight font-bold tracking-[-0.02em] text-foreground">Background Generator</h1>
+        <p className="text-[13px] text-muted-foreground">Create unique background patterns for your assets.</p>
       </header>
-      {/* Pattern Generation Settings - These trigger full re-renders */}
-      <div className="pc-pattern-generation bg-card rounded-xl border border-border p-4 space-y-4 mx-4">
-        <div className="flex items-center gap-2 mb-2">
-          <Wand2 className="w-5 h-5 text-muted-foreground" />
-          <Label className="text-sm font-medium text-muted-foreground">Background Generation</Label>
-        </div>
-        
-        <div className="pc-output-size space-y-2">
-          <div className="flex items-center gap-2">
-            <Scaling className="w-5 h-5 text-muted-foreground" />
-            <Label className="text-sm font-medium text-muted-foreground">Output Size</Label>
-          </div>
-          <SizeSelector
-            sizes={sizes}
-            collections={collections}
-            selectedSizeKey={selectedSizeKey}
-            setSelectedSizeKey={setSelectedSizeKey}
-          />
-        </div>
-        
-        {/* Unified Color & Genre Section */}
-        <div className="pc-palette-section space-y-3 mx-4">
-          <div className="pc-palette-headline flex items-center gap-2">
-            <Palette className="w-5 h-5 text-muted-foreground" />
-            <Label className="text-sm font-medium text-muted-foreground">Color Palette</Label>
-          </div>
-          
-          <div className="pc-palette-card bg-background rounded-lg border border-border/50 p-4 space-y-4">
-            <div className="space-y-2">
-              <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Winter 2027</Label>
-              <div className="pc-genre-list flex flex-col gap-1">
+
+      <div className="pc-output-size flex flex-col gap-2.5 p-3.5 bg-card rounded-xl border border-border">
+        <Label className="text-[13px] font-medium text-muted-foreground">Output Size</Label>
+        <SizeSelector
+          sizes={sizes}
+          collections={collections}
+          selectedSizeKey={selectedSizeKey}
+          setSelectedSizeKey={setSelectedSizeKey}
+        />
+      </div>
+
+      <div className="pc-palette-section flex flex-col gap-2.5 p-3.5 bg-card rounded-xl border border-border">
+        <Label className="text-[13px] font-medium text-muted-foreground">Color Palette</Label>
+        <div className="pc-palette-card flex flex-col gap-4 p-3.5 bg-background rounded-[10px] border border-border">
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]">Winter 2027</Label>
+              <div className="pc-genre-list flex flex-col gap-0.5">
                 {Object.entries(genreColors).map(([genreName, [darkColor, lightColor]]) => {
                   const isSelectedGenre = genreName === selectedGenre;
                   return (
@@ -237,11 +223,11 @@ function Sidebar({
                       type="button"
                       onClick={() => onGenreChange(genreName)}
                       aria-pressed={isSelectedGenre}
-                      className={`pc-genre-row flex items-center gap-3 w-full px-2 py-1.5 rounded-md text-left text-sm transition-colors ${isSelectedGenre ? 'bg-[#473f39e6] text-white' : 'text-foreground hover:bg-muted'}`}
+                      className={`pc-genre-row flex items-center gap-2.5 w-full px-2 py-1.5 rounded-md text-left text-[13px] transition-colors ${isSelectedGenre ? 'bg-[#473f39e6] text-white' : 'text-foreground hover:bg-muted'}`}
                     >
-                      <span className="pc-genre-pair relative w-6 h-6 flex-shrink-0">
-                        <span className="absolute top-0 left-0 w-4 h-4" style={{ backgroundColor: darkColor }} />
-                        <span className="absolute bottom-0 right-0 w-4 h-4" style={{ backgroundColor: lightColor }} />
+                      <span className="pc-genre-pair relative w-[22px] h-[22px] flex-shrink-0">
+                        <span className="absolute top-0 left-0 w-[15px] h-[15px]" style={{ backgroundColor: darkColor }} />
+                        <span className="absolute bottom-0 right-0 w-[15px] h-[15px]" style={{ backgroundColor: lightColor }} />
                       </span>
                       <span>{genreName}</span>
                     </button>
@@ -250,8 +236,8 @@ function Sidebar({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Current Colors</Label>
+            <div className="flex flex-col gap-2">
+              <Label className="text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]">Current Colors</Label>
               <div className="pc-current-colors flex flex-wrap items-center gap-2">
                 {colors.map((currentColor) => (
                   <span
@@ -263,15 +249,12 @@ function Sidebar({
                 ))}
               </div>
             </div>
-          </div>
         </div>
-        
-        <div className="pc-upload-section space-y-2">
+      </div>
+
+      <div className="pc-upload-section flex flex-col gap-2.5 p-3.5 bg-card rounded-xl border border-border">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Layers className="w-5 h-5 text-muted-foreground" />
-              <Label className="text-sm font-medium text-muted-foreground">Background Style</Label>
-            </div>
+            <Label className="text-[13px] font-medium text-muted-foreground">Background Style</Label>
             <Button
               variant="ghost"
               size="icon"
@@ -328,15 +311,12 @@ function Sidebar({
               setBackgroundStyle('custom');
             }}
           />
-        </div>
       </div>
 
-      {/* Overlay Settings - These only affect overlays, not the background pattern */}
-      <div className="pc-overlay-settings bg-card rounded-xl border border-border p-4 space-y-4 mx-4">
-        <div className="flex items-center gap-2 mb-2">
-          <LayoutTemplate className="w-5 h-5 text-muted-foreground" />
-          <Label className="text-sm font-medium text-muted-foreground">Overlay Settings</Label>
-          <div className="text-xs text-muted-foreground/70 ml-auto">Changes instantly</div>
+      <div className="pc-overlay-settings flex flex-col gap-4 p-3.5 bg-card rounded-xl border border-border">
+        <div className="flex items-center justify-between">
+          <Label className="text-[13px] font-medium text-muted-foreground">Overlay Settings</Label>
+          <div className="text-xs text-muted-foreground/70">Changes instantly</div>
         </div>
         
         {isOverlayApplicable && (
@@ -415,10 +395,7 @@ function Sidebar({
             {(emailVariant === 'text' || emailVariant === 'both') && (
               <div className="space-y-4 pt-2">
                   <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                          <Type className="w-5 h-5 text-muted-foreground" />
-                          <Label className="text-sm font-medium text-muted-foreground">Overlay Text</Label>
-                      </div>
+                      <Label className="text-sm font-medium text-muted-foreground">Overlay Text</Label>
                       <Textarea 
                           value={localOverlayText}
                           onChange={(e) => setLocalOverlayText(e.target.value)}
@@ -473,10 +450,7 @@ function Sidebar({
 
         {(isHomepageSize && overlayStyle !== 'none') || (isEmailSize && overlayStyle !== 'none' && (emailVariant === 'books' || emailVariant === 'both')) ? (
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Book className="w-5 h-5 text-muted-foreground" />
-              <Label className="text-sm font-medium text-muted-foreground">Book Covers</Label>
-            </div>
+            <Label className="text-sm font-medium text-muted-foreground">Book Covers</Label>
             <BookUploader
               books={books || []}
               setBooks={setBooks}
@@ -487,11 +461,9 @@ function Sidebar({
         ) : null}
       </div>
       
-      <div className="flex-grow flex flex-col gap-5 mx-4">
+      <div className="flex-grow" />
 
-      </div>
-
-      <div className="pc-sidebar-footer pt-4 space-y-3 sticky bottom-0 bg-muted px-4 pb-0">
+      <div className="pc-sidebar-footer pt-4 space-y-3 sticky bottom-0 bg-muted -mx-4 px-4 pb-0">
         {error && (
           <Alert variant="destructive" className="mb-4">
             <Terminal className="h-4 w-4" />
