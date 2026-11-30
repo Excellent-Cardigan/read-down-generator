@@ -56,7 +56,7 @@ Handled by `src/hooks/useKeyboardShortcuts.js`: `Ctrl/Cmd+Enter` (render), `Ctrl
 
 ### Component structure
 
-- `src/components/pattern/` — feature components: `Sidebar`, `PatternPreview`, `ColorPalette`, `GenreSelector`, `SizeSelector`, `ImageUploader`, `BookUploader`
+- `src/components/pattern/` — feature components: `Sidebar` (includes the Winter 2027 genre list and read-only current colors), `PatternPreview` (bento grid / single view, full-screen lightbox with Fit/100%, per-asset download), `SizeSelector`, `ImageUploader`, `BookUploader`
 - `src/components/ui/` — generic Radix UI wrapper components (button, dialog, select, toast, etc.)
 
 ### Sizes & collections
@@ -65,4 +65,8 @@ Defined as constants at the top of `PatternGenerator.jsx`. A "size" is a `{width
 
 ### Genre color palettes
 
-Hard-coded in `PatternGenerator.jsx` (`GENRE_COLORS_OBJ`). JSON palette files in `src/data/` exist but are supplemental — the active palettes used at runtime are the in-file constants.
+Defined in `src/data/2027-winter-palette-by-genre.json` and imported into `PatternGenerator.jsx` as `GENRE_COLORS_OBJ`. Each of the 13 genres maps to a `[dark, light]` pair from PRH's "Coming Soon — Winter 2027" palette. Selecting a genre replaces `colors` with its pair; there is no custom color editing. Colors extracted from uploaded book covers can still replace or be added to the current colors.
+
+### Asset preview layouts
+
+`BENTO_LAYOUTS` at the top of `PatternPreview.jsx` defines a `grid-template-areas` layout per collection (`all-sizes`, `read-down-suite`, plus `-both` variants when the email size renders text and books versions). `BENTO_AREA_BY_ITEM_ID` maps pattern keys to area names. Collections or selections without a layout fall back to equal columns.
