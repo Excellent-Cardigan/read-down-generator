@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Wand2, Loader2, Terminal, Download, EyeOff, Square, CheckSquare, Upload, Sparkles } from 'lucide-react';
+import { Wand2, Loader2, Terminal, Download, Upload, Sparkles } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
@@ -88,11 +88,11 @@ function Sidebar({
   error,
   generatedPatterns,
   emailVariant,
+  isEmailVariantLocked,
   setEmailVariant,
   overlayText,
   setOverlayText,
   overlayStyle,
-  setOverlayStyle,
   fontSize,
   setFontSize,
   lineHeight,
@@ -152,15 +152,18 @@ function Sidebar({
 
   const isCollection = !!collections[selectedSizeKey];
   const patternKeys = useMemo(() => (
-    isCollection ? (collections[selectedSizeKey]?.sizes || []).map(s => `${s.width}x${s.height}`) : [selectedSizeKey]
-  ), [isCollection, collections, selectedSizeKey]);
+    (isCollection ? (collections[selectedSizeKey]?.sizes || []).map(s => `${s.width}x${s.height}`) : [selectedSizeKey])
+      .flatMap(key => (generatedPatterns[`${key}-text`] || generatedPatterns[`${key}-books`]) && (isCollection || !generatedPatterns[key])
+        ? [`${key}-text`, `${key}-books`]
+        : [key])
+  ), [isCollection, collections, selectedSizeKey, generatedPatterns]);
   const currentPatterns = useMemo(() => (
     (patternKeys || []).map(key => generatedPatterns[key]).filter(Boolean)
   ), [patternKeys, generatedPatterns]);
   // Use activeSizeKey for all conditional logic
   const isHomepageSize = activeSizeKey === '1200x628';
-  const isEmailSize = activeSizeKey === '1080x1080';
-  const isOverlayApplicable = isHomepageSize || isEmailSize;
+  const isEmailSize = Boolean(activeSizeKey?.startsWith('1080x'));
+  const isInstagramSize = activeSizeKey === '1080x1350' || activeSizeKey === '1080x1920';
 
   // Local state for text editing (no auto-sync, only updates on button click)
   const [localOverlayText, setLocalOverlayText] = React.useState(overlayText);
@@ -319,35 +322,6 @@ function Sidebar({
           <div className="text-xs text-muted-foreground/70">Changes instantly</div>
         </div>
         
-        {isOverlayApplicable && (
-          <div className="space-y-3">
-              <Label className="text-sm font-medium text-muted-foreground">Overlay Style</Label>
-              <RadioGroup value={overlayStyle} onValueChange={setOverlayStyle} className="flex flex-col gap-3 pt-1">
-                  <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="none" id="o-none" />
-                      <Label htmlFor="o-none" className="flex items-center gap-1 text-sm">
-                          <EyeOff className="w-4 h-4 text-muted-foreground"/> 
-                          None
-                      </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="transparent" id="o-transparent" />
-                      <Label htmlFor="o-transparent" className="flex items-center gap-1 text-sm">
-                          <Square className="w-4 h-4 text-muted-foreground"/> 
-                          Transparent
-                      </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="solid" id="o-solid" />
-                      <Label htmlFor="o-solid" className="flex items-center gap-1 text-sm">
-                          <CheckSquare className="w-4 h-4 text-muted-foreground"/> 
-                          Solid
-                      </Label>
-                  </div>
-              </RadioGroup>
-          </div>
-        )}
-
         {overlayStyle === 'solid' && (
           <div className="space-y-3">
             <div className="space-y-2">
@@ -374,6 +348,7 @@ function Sidebar({
 
         {isEmailSize && overlayStyle !== 'none' && (
           <div className="space-y-3">
+            {!isEmailVariantLocked && !isInstagramSize && (
             <div className="space-y-2">
               <Label className="text-sm font-medium text-muted-foreground">Email Variant</Label>
               <RadioGroup value={emailVariant} onValueChange={setEmailVariant} className="flex gap-4 pt-1">
@@ -391,8 +366,9 @@ function Sidebar({
                   </div>
               </RadioGroup>
             </div>
+            )}
 
-            {(emailVariant === 'text' || emailVariant === 'both') && (
+            {(isInstagramSize || emailVariant === 'text' || emailVariant === 'both') && (
               <div className="space-y-4 pt-2">
                   <div className="space-y-2">
                       <Label className="text-sm font-medium text-muted-foreground">Overlay Text</Label>
@@ -448,7 +424,7 @@ function Sidebar({
           </div>
         )}
 
-        {(isHomepageSize && overlayStyle !== 'none') || (isEmailSize && overlayStyle !== 'none' && (emailVariant === 'books' || emailVariant === 'both')) ? (
+        {(isHomepageSize && overlayStyle !== 'none') || (isEmailSize && overlayStyle !== 'none' && (isInstagramSize || emailVariant === 'books' || emailVariant === 'both')) ? (
           <div className="space-y-2">
             <Label className="text-sm font-medium text-muted-foreground">Book Covers</Label>
             <BookUploader
@@ -539,11 +515,11 @@ Sidebar.propTypes = {
   error: PropTypes.string,
   generatedPatterns: PropTypes.object.isRequired,
   emailVariant: PropTypes.string.isRequired,
+  isEmailVariantLocked: PropTypes.bool,
   setEmailVariant: PropTypes.func.isRequired,
   overlayText: PropTypes.string.isRequired,
   setOverlayText: PropTypes.func.isRequired,
   overlayStyle: PropTypes.string.isRequired,
-  setOverlayStyle: PropTypes.func.isRequired,
   fontSize: PropTypes.number.isRequired,
   setFontSize: PropTypes.func.isRequired,
   lineHeight: PropTypes.number.isRequired,

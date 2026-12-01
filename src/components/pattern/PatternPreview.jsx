@@ -12,7 +12,9 @@ const CHANNEL_BY_SIZE_KEY = {
   '1080x1920': 'Social',
 };
 
-const RAIL_CAPTION_HEIGHT = 44;
+const CHANNEL_ORDER = ['Web', 'Email', 'Social', '—'];
+const CHANNEL_ROW_GAP = 16;
+const CHANNEL_ROW_MAX_HEIGHT_SHARE = 0.6;
 
 function greatestCommonDivisor(firstNumber, secondNumber) {
   return secondNumber === 0 ? firstNumber : greatestCommonDivisor(secondNumber, firstNumber % secondNumber);
@@ -47,17 +49,10 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const [lightboxScale, setLightboxScale] = useState('fit');
   const [isSpecsDrawerOpen, setIsSpecsDrawerOpen] = useState(false);
-  const [railViewportHeight, setRailViewportHeight] = useState(0);
-  const [railScrollState, setRailScrollState] = useState({ thumbStart: 0, thumbSize: 1, isAtStart: true, isAtEnd: true });
+  const [channelViewportSize, setChannelViewportSize] = useState({ width: 0, height: 0 });
   const [fileDetailsById, setFileDetailsById] = useState({});
-  const [railViewportElement, setRailViewportElement] = useState(null);
-  const railViewportRef = useRef(null);
+  const [channelViewportElement, setChannelViewportElement] = useState(null);
   const requestedFileSourcesRef = useRef(new Set());
-
-  const attachRailViewport = useCallback((element) => {
-    railViewportRef.current = element;
-    setRailViewportElement(element);
-  }, []);
 
   const isCollection = !!collections[selectedSizeKey];
   const patternKeys = useMemo(() => isCollection ? (collections[selectedSizeKey]?.sizes || []).map(s => `${s.width}x${s.height}`) : [selectedSizeKey], [isCollection, collections, selectedSizeKey]);
@@ -75,7 +70,7 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
         ratio: formatAspectRatio(size.width, size.height),
         channel: CHANNEL_BY_SIZE_KEY[sizeKey] || '—',
       };
-      if (emailVariant === 'both' && sizeKey === '1080x1080') {
+      if (sizeKey === '1080x1080' && (patterns[`${sizeKey}-text`] || patterns[`${sizeKey}-books`]) && (emailVariant === 'both' || !patterns[sizeKey])) {
         return [
           { ...sharedDetails, id: `${sizeKey}-text`, label: `${size.name} — Text`, src: patterns[`${sizeKey}-text`] },
           { ...sharedDetails, id: `${sizeKey}-books`, label: `${size.name} — Books`, src: patterns[`${sizeKey}-books`] },
@@ -84,8 +79,23 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
       return [{ ...sharedDetails, id: sizeKey, label: size.name, src: patterns[sizeKey] }];
     })
       .filter((previewItem) => Boolean(previewItem.src))
-      .sort((firstItem, secondItem) => (firstItem.width / firstItem.height) - (secondItem.width / secondItem.height));
+      .sort((firstItem, secondItem) => {
+        const channelDifference = CHANNEL_ORDER.indexOf(firstItem.channel) - CHANNEL_ORDER.indexOf(secondItem.channel);
+        if (channelDifference !== 0) return channelDifference;
+        return (firstItem.width / firstItem.height) - (secondItem.width / secondItem.height);
+      });
   }, [isCollection, collections, selectedSizeKey, sizes, emailVariant, patterns]);
+
+  const channelGroups = useMemo(() => {
+    const groupsByChannel = new Map();
+    previewItems.forEach((previewItem, itemIndex) => {
+      if (!groupsByChannel.has(previewItem.channel)) {
+        groupsByChannel.set(previewItem.channel, []);
+      }
+      groupsByChannel.get(previewItem.channel).push({ previewItem, itemIndex });
+    });
+    return Array.from(groupsByChannel, ([channelName, channelEntries]) => ({ channelName, channelEntries }));
+  }, [previewItems]);
 
   const safeActiveIndex = activePreviewIndex < previewItems.length ? activePreviewIndex : 0;
   const activePreviewItem = previewItems[safeActiveIndex];
@@ -102,31 +112,14 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
     setLightboxIndex(null);
   }, [selectedSizeKey]);
 
-  const updateRailScrollState = useCallback(() => {
-    const railViewport = railViewportRef.current;
-    if (!railViewport) return;
-    const { scrollLeft, scrollWidth, clientWidth } = railViewport;
-    setRailScrollState({
-      thumbStart: scrollWidth > 0 ? scrollLeft / scrollWidth : 0,
-      thumbSize: scrollWidth > 0 ? Math.min(clientWidth / scrollWidth, 1) : 1,
-      isAtStart: scrollLeft <= 1,
-      isAtEnd: scrollLeft + clientWidth >= scrollWidth - 1,
-    });
-  }, []);
-
   useEffect(() => {
-    if (!railViewportElement) return undefined;
+    if (!channelViewportElement) return undefined;
     const resizeObserver = new ResizeObserver(() => {
-      setRailViewportHeight(railViewportElement.clientHeight);
-      updateRailScrollState();
+      setChannelViewportSize({ width: channelViewportElement.clientWidth, height: channelViewportElement.clientHeight });
     });
-    resizeObserver.observe(railViewportElement);
+    resizeObserver.observe(channelViewportElement);
     return () => resizeObserver.disconnect();
-  }, [railViewportElement, updateRailScrollState]);
-
-  useEffect(() => {
-    updateRailScrollState();
-  }, [previewItems, railViewportHeight, updateRailScrollState]);
+  }, [channelViewportElement]);
 
   useEffect(() => {
     if (!isSpecsDrawerOpen) return;
@@ -150,12 +143,6 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
         });
     });
   }, [isSpecsDrawerOpen, previewItems]);
-
-  const scrollRailBy = useCallback((direction) => {
-    const railViewport = railViewportRef.current;
-    if (!railViewport) return;
-    railViewport.scrollBy({ left: direction * railViewport.clientWidth * 0.8, behavior: 'smooth' });
-  }, []);
 
   const openLightbox = useCallback((itemIndex) => {
     setActivePreviewIndex(itemIndex);
@@ -181,7 +168,7 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
   }, [stepLightbox]);
 
   const lightboxItem = lightboxIndex !== null ? previewItems[lightboxIndex] : null;
-  const railAssetHeight = Math.max(railViewportHeight - RAIL_CAPTION_HEIGHT, 120);
+  const channelRowMaxHeight = Math.max(channelViewportSize.height * CHANNEL_ROW_MAX_HEIGHT_SHARE, 160);
   const hasPreviewItems = !isRendering && previewItems.length > 0;
 
   return (
@@ -218,81 +205,58 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
                <p>This may take a moment.</p>
             </motion.div>
           ) : previewItems.length > 0 ? (
-            <motion.div key="rail" className="flex-1 min-h-0 flex flex-col gap-5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              <div className="pc-rail-wrapper relative flex-1 min-h-0">
-                <div
-                  ref={attachRailViewport}
-                  onScroll={updateRailScrollState}
-                  className="pc-rail-viewport h-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                >
-                  <div className="pc-rail flex gap-4 h-full w-max">
-                    {previewItems.map((previewItem, itemIndex) => {
-                      const railAssetWidth = Math.round(railAssetHeight * (previewItem.width / previewItem.height));
-                      return (
-                        <div key={previewItem.id} className="pc-rail-item flex flex-col gap-2.5 flex-shrink-0" style={{ width: `${railAssetWidth}px` }}>
-                          <button
-                            type="button"
-                            onClick={() => openLightbox(itemIndex)}
-                            className="pc-rail-asset block rounded-lg overflow-hidden cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                            style={{ width: `${railAssetWidth}px`, height: `${railAssetHeight}px` }}
-                            aria-label={`View ${previewItem.label} larger`}
-                          >
-                            <img src={previewItem.src} alt={previewItem.label} className="w-full h-full object-contain" />
-                          </button>
-                          <div className="pc-rail-caption flex items-center justify-between gap-2 min-w-0">
-                            <p className="text-[13px] font-semibold text-foreground truncate">
-                              {previewItem.label} <span className="font-normal text-muted-foreground">{previewItem.dimensions}</span>
-                            </p>
+            <motion.div
+              key="channels"
+              ref={setChannelViewportElement}
+              className="pc-channel-viewport flex-1 min-h-0 overflow-y-auto flex flex-col gap-8 pr-1"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              {channelGroups.map(({ channelName, channelEntries }) => {
+                const totalAspectRatio = channelEntries.reduce((runningTotal, { previewItem }) => runningTotal + previewItem.width / previewItem.height, 0);
+                const availableRowWidth = channelViewportSize.width - 4 - CHANNEL_ROW_GAP * (channelEntries.length - 1);
+                const channelRowHeight = Math.max(Math.min(availableRowWidth / totalAspectRatio, channelRowMaxHeight), 80);
+                return (
+                  <section key={channelName} className="pc-channel-section flex flex-col gap-3 flex-shrink-0">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      {channelName} <span className="font-normal">· {channelEntries.length}</span>
+                    </h3>
+                    <div className="pc-channel-row flex" style={{ gap: `${CHANNEL_ROW_GAP}px` }}>
+                      {channelEntries.map(({ previewItem, itemIndex }) => {
+                        const channelAssetWidth = Math.floor(channelRowHeight * (previewItem.width / previewItem.height));
+                        return (
+                          <div key={previewItem.id} className="pc-channel-item flex flex-col gap-2.5 flex-shrink-0" style={{ width: `${channelAssetWidth}px` }}>
                             <button
                               type="button"
-                              onClick={() => downloadPreviewItem(previewItem)}
-                              className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full text-foreground hover:bg-muted"
-                              aria-label={`Download ${previewItem.label}`}
-                              title="Download this size"
+                              onClick={() => openLightbox(itemIndex)}
+                              className="pc-channel-asset block rounded-lg overflow-hidden cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              style={{ width: `${channelAssetWidth}px`, height: `${Math.floor(channelRowHeight)}px` }}
+                              aria-label={`View ${previewItem.label} larger`}
                             >
-                              <Download className="w-4 h-4" />
+                              <img src={previewItem.src} alt={previewItem.label} className="w-full h-full object-contain" />
                             </button>
+                            <div className="pc-channel-caption flex items-center justify-between gap-2 min-w-0">
+                              <p className="text-[13px] font-semibold text-foreground truncate">
+                                {previewItem.label} <span className="font-normal text-muted-foreground">{previewItem.dimensions}</span>
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => downloadPreviewItem(previewItem)}
+                                className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full text-foreground hover:bg-muted"
+                                aria-label={`Download ${previewItem.label}`}
+                                title="Download this size"
+                              >
+                                <Download className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                {!railScrollState.isAtEnd && (
-                  <div className="pc-rail-fade pointer-events-none absolute top-0 right-0 h-full w-[140px] bg-gradient-to-l from-card to-transparent" />
-                )}
-              </div>
-
-              {railScrollState.thumbSize < 1 && (
-                <div className="pc-rail-footer flex items-center gap-4 flex-shrink-0">
-                  <div className="relative flex-1 h-1 rounded-full bg-muted">
-                    <div
-                      className="absolute top-0 h-1 rounded-full bg-foreground"
-                      style={{ left: `${railScrollState.thumbStart * 100}%`, width: `${railScrollState.thumbSize * 100}%` }}
-                    />
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => scrollRailBy(-1)}
-                      disabled={railScrollState.isAtStart}
-                      className="w-8 h-8 flex items-center justify-center rounded-full border border-border text-foreground hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent"
-                      aria-label="Scroll left"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => scrollRailBy(1)}
-                      disabled={railScrollState.isAtEnd}
-                      className="w-8 h-8 flex items-center justify-center rounded-full bg-foreground text-background hover:opacity-90 disabled:opacity-40"
-                      aria-label="Scroll right"
-                    >
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
             </motion.div>
           ) : (
             <motion.div key="placeholder" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 flex flex-col items-center justify-center text-center text-muted-foreground">

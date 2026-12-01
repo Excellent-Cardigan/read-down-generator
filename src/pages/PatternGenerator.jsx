@@ -119,6 +119,8 @@ export default function PatternGenerator() {
   } = state;
   
   // Ensure stateImages is always an array
+  const isCollectionSelected = Boolean(COLLECTIONS_OBJ[selectedSizeKey]);
+  const effectiveEmailVariant = isCollectionSelected ? 'both' : emailVariant;
   const safeImages = Array.isArray(stateImages) ? stateImages : [];
   
   
@@ -279,7 +281,7 @@ export default function PatternGenerator() {
           seed: patternSeed,
           overlayStyle,
           books: preloadedBooks,
-          emailVariant,
+          emailVariant: effectiveEmailVariant,
           fontSize,
           lineHeight,
           overlayText,
@@ -367,7 +369,7 @@ export default function PatternGenerator() {
           actions.setProgressMessage(`Compositing ${size.name}...`);
           
           // Handle 'both' variant for email size (1080x1080)
-          if (emailVariant === 'both' && size.width === 1080 && size.height === 1080) {
+          if (effectiveEmailVariant === 'both' && size.width === 1080 && size.height === 1080) {
             console.log('Main thread: Generating both variants for 1080x1080');
             
             // Generate text variant
@@ -417,7 +419,7 @@ export default function PatternGenerator() {
               objectColors,
               backgroundColor,
               books: books || [],
-              emailVariant,
+              emailVariant: effectiveEmailVariant,
               fontSize,
               lineHeight,
               overlayText,
@@ -449,7 +451,7 @@ export default function PatternGenerator() {
     } finally {
       actions.setIsRendering(false);
     }
-  }, [safeImages, colors, selectedSizeKey, overlayAlpha, overlayStyle, overlayColor, patternSeed, getBatchOverlayColor, isWorkerAvailable, generatePatternBatch, COLLECTIONS, SIZES, books, emailVariant, fontSize, lineHeight, overlayText, forceMainThread, actions, backgroundStyle]);
+  }, [safeImages, colors, selectedSizeKey, overlayAlpha, overlayStyle, overlayColor, patternSeed, getBatchOverlayColor, isWorkerAvailable, generatePatternBatch, COLLECTIONS, SIZES, books, effectiveEmailVariant, fontSize, lineHeight, overlayText, forceMainThread, actions, backgroundStyle]);
 
   // Auto-render on first load
   useEffect(() => {
@@ -568,12 +570,12 @@ export default function PatternGenerator() {
         isRendering={isRendering}
         error={error}
         generatedPatterns={compositedPatterns}
-        emailVariant={emailVariant}
+        emailVariant={effectiveEmailVariant}
+        isEmailVariantLocked={isCollectionSelected}
         setEmailVariant={actions.setEmailVariant}
         overlayText={overlayText}
         setOverlayText={actions.setOverlayText}
         overlayStyle={overlayStyle}
-        setOverlayStyle={actions.setOverlayStyle}
         fontSize={fontSize}
         setFontSize={actions.setFontSize}
         lineHeight={lineHeight}
@@ -595,7 +597,7 @@ export default function PatternGenerator() {
           sizes={SIZES}
           collections={COLLECTIONS}
           onActiveSizeKeyChange={useCallback((key) => actions.setActiveSizeKey(key), [actions])}
-          emailVariant={emailVariant}
+          emailVariant={effectiveEmailVariant}
           selectedGenre={selectedGenre}
         />
       </CanvasErrorBoundary>

@@ -56,12 +56,12 @@ Handled by `src/hooks/useKeyboardShortcuts.js`: `Ctrl/Cmd+Enter` (render), `Ctrl
 
 ### Component structure
 
-- `src/components/pattern/` — feature components: `Sidebar` (flat white section cards, Winter 2027 genre list, read-only current colors), `PatternPreview` (equal-height horizontal rail, slide-up spec sheet drawer, full-screen lightbox with Fit/100%, per-asset download), `SizeSelector`, `ImageUploader`, `BookUploader`
+- `src/components/pattern/` — feature components: `Sidebar` (flat white section cards, Winter 2027 genre list, read-only current colors), `PatternPreview` (assets stacked in channel sections, slide-up spec sheet drawer, full-screen lightbox with Fit/100%, per-asset download), `SizeSelector`, `ImageUploader`, `BookUploader`
 - `src/components/ui/` — generic Radix UI wrapper components (button, dialog, select, toast, etc.)
 
 ### Sizes & collections
 
-Defined as constants at the top of `PatternGenerator.jsx`. A "size" is a `{width, height, name}` object; a "collection" groups multiple sizes. The `selectedSizeKey` can be either a single size key (`"1200x628"`) or a collection key (`"all-sizes"`).
+Defined as constants at the top of `PatternGenerator.jsx`. A "size" is a `{width, height, name}` object; a "collection" groups multiple sizes. The `selectedSizeKey` can be either a single size key (`"1200x628"`) or a collection key (`"all-sizes"`). Email (1080×1080) renders text or a book-cover grid, with `-text`/`-books` keys in `'both'` mode. Instagram Post (1080×1350) and Story (1080×1920) render one combined layout via `drawSocialTextAndBooks()` in `patternGenerator.jsx`: overlay text above a single row of book covers (width-fit, capped at 380px tall), vertically centered as a group, modeled on a 1080×1080 reference layout. Post content stays inside the centered 1080×1080 safe area inset 104px. Story (from a 2:3 reference) uses a narrower 728px column so text wraps tighter, and lays covers in up to 2 rows (a 2×2 grid for 4 books, capped at 400px tall). Per-size values live in `getSocialLayout()`. The overlay style is fixed at `'transparent'`; the sidebar no longer offers None/Solid. When any collection is selected, `PatternGenerator.jsx` forces the email variant to `'both'` (`effectiveEmailVariant`) and the sidebar hides the Email Variant radio. Changing the size selection does not re-render; `PatternPreview` falls back to whichever email keys exist in the cache.
 
 ### Genre color palettes
 
@@ -69,4 +69,4 @@ Defined in `src/data/2027-winter-palette-by-genre.json` and imported into `Patte
 
 ### Asset preview
 
-`PatternPreview.jsx` shows rendered assets in a horizontal rail, sorted narrowest to widest, all at one height measured from the viewport with a `ResizeObserver`. The "Specs" button opens a drawer with a spec table (pixels, ratio, channel from `CHANNEL_BY_SIZE_KEY`, and file type/size read from each image's blob). Clicking any asset opens the lightbox.
+`PatternPreview.jsx` groups rendered assets into vertically stacked sections by channel (Web, Email, Social, from `CHANNEL_BY_SIZE_KEY`). Each section is one row whose height makes its assets fill the measured viewport width (via `ResizeObserver`), capped at 60% of the viewport height; within a section assets go narrowest to widest. The "Specs" button opens a drawer with a spec table (pixels, ratio, channel from `CHANNEL_BY_SIZE_KEY`, and file type/size read from each image's blob). Clicking any asset opens the lightbox.
