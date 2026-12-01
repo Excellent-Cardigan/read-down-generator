@@ -221,34 +221,63 @@ export function drawOverlayRect(ctx, { x, y, width, height, radius, style, fillC
   ctx.restore();
 }
 
-// Draws a book gradient overlay on a given context and rect
-export function drawBookGradientOverlay(ctx, width, height) {
-  // Enhanced gradient with spine effect (adapted from Prompt-Performance-Monitor)
-  // Increased opacity for better visibility on canvas
-  const gradient = ctx.createLinearGradient(0, 0, width, 0);
-
-  // Left spine highlight (more pronounced)
-  gradient.addColorStop(0, 'rgba(0, 0, 0, 0.25)');
-  gradient.addColorStop(0.008, 'rgba(0, 0, 0, 0.08)');
-  gradient.addColorStop(0.015, 'rgba(255, 255, 255, 0.20)');
-  gradient.addColorStop(0.03, 'rgba(255, 255, 255, 0.05)');
-  gradient.addColorStop(0.05, 'transparent');
-
-  // Center stays transparent to show cover art
-  gradient.addColorStop(0.95, 'transparent');
-
-  // Right edge darkening (more pronounced)
-  gradient.addColorStop(0.98, 'rgba(0, 0, 0, 0.08)');
-  gradient.addColorStop(1.0, 'rgba(0, 0, 0, 0.18)');
-
-  // Apply with multiply for more depth
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, width, height);
-  ctx.globalCompositeOperation = 'source-over';
+export function getBookCornerRadius(bookWidth) {
+  return Math.max(2, Math.round(bookWidth * 0.012));
 }
 
-// Apply professional drop shadow to canvas context (from Prompt-Performance-Monitor)
+// Draws a book gradient overlay on a given context and rect
+export function drawBookGradientOverlay(ctx, width, height) {
+  const spineShading = ctx.createLinearGradient(0, 0, width, 0);
+  spineShading.addColorStop(0, 'rgba(0, 0, 0, 0.32)');
+  spineShading.addColorStop(0.012, 'rgba(0, 0, 0, 0.10)');
+  spineShading.addColorStop(0.024, 'rgba(0, 0, 0, 0.24)');
+  spineShading.addColorStop(0.036, 'rgba(0, 0, 0, 0)');
+  spineShading.addColorStop(0.96, 'rgba(0, 0, 0, 0)');
+  spineShading.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = spineShading;
+  ctx.fillRect(0, 0, width, height);
+
+  const spineHighlight = ctx.createLinearGradient(0, 0, width, 0);
+  spineHighlight.addColorStop(0.028, 'rgba(255, 255, 255, 0)');
+  spineHighlight.addColorStop(0.042, 'rgba(255, 255, 255, 0.20)');
+  spineHighlight.addColorStop(0.075, 'rgba(255, 255, 255, 0)');
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = spineHighlight;
+  ctx.fillRect(0, 0, width, height);
+
+  const coverSheen = ctx.createLinearGradient(0, 0, width, height);
+  coverSheen.addColorStop(0, 'rgba(255, 255, 255, 0.10)');
+  coverSheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = coverSheen;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (ctx.roundRect) {
+    ctx.roundRect(0.5, 0.5, width - 1, height - 1, getBookCornerRadius(width));
+  } else {
+    ctx.rect(0.5, 0.5, width - 1, height - 1);
+  }
+  ctx.stroke();
+}
+
+export function drawBookCoverWithShadow(ctx, bookCanvas, bookX, bookY) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 14;
+  ctx.drawImage(bookCanvas, bookX, bookY);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.drawImage(bookCanvas, bookX, bookY);
+  ctx.restore();
+}
+
 export function applyBookShadow(ctx) {
   ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
   ctx.shadowBlur = 40;

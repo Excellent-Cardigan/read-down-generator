@@ -1,0 +1,15 @@
+{
+  "Mysteries & Thrillers": ["#012233", "#95B5C4"],
+  "Historical Fiction": ["#27332F", "#95C1B0"],
+  "Literary Fiction": ["#223309", "#AEC194"],
+  "Fiction": ["#47342D", "#C1A892"],
+  "Women's Fiction": ["#002551", "#74B0F9"],
+  "Nonfiction": ["#17330D", "#9EBE95"],
+  "Romance": ["#471822", "#E190A3"],
+  "Science Fiction & Fantasy": ["#5B4209", "#D1BD80"],
+  "Book Club": ["#41473D", "#B2C1AA"],
+  "Biographies & Memoirs": ["#512E08", "#C1986C"],
+  "Kids' Books": ["#514D20", "#D1CD86"],
+  "Young Adult Books": ["#991F1C", "#E9B9B9"],
+  "New Books": ["#1D3752", "#95A9C1"]
+}

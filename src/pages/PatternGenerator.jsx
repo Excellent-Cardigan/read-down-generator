@@ -9,6 +9,7 @@ import { usePatternWorker } from '../hooks/usePatternWorker';
 import ProgressIndicator from '../components/pattern/ProgressIndicator';
 import { ExtractedColorsSuggestion } from '../components/pattern/ExtractedColorsSuggestion';
 import { generateAIBackground, fetchAIPrompts } from '../services/api';
+import winterPaletteData from '../data/2027-winter-palette-by-genre.json';
 
 const SIZES_OBJ = {
   '1200x628': { width: 1200, height: 628, name: 'Homepage' },
@@ -35,20 +36,7 @@ const COLLECTIONS_OBJ = {
   },
 };
 
-// Summer genre color palettes
-const GENRE_COLORS_OBJ = {
-  "Romance": ["#ED5F93", "#FFC636", "#FF602B", "#7CCFD4", "#FFE4BC"],
-  "Sci-Fi & Fantasy": ["#573DE8", "#4091ED", "#098E9B", "#DBD000", "#9565DE"],
-  "Fiction": ["#F24911", "#3AABB1", "#90BD11", "#BA9DEC", "#F7C57E"],
-  "Kids & YA": ["#FF8FB8", "#FFC636", "#FCF56F", "#64ABFB", "#C8EC64"],
-  "Mysteries & Thrillers": ["#CF202A", "#750029", "#230F66", "#005761", "#554F46"],
-  "Historical Fiction": ["#FF9B0D", "#AD4900", "#D97E00", "#90BD11", "#755F66"],
-  "Nonfiction": ["#C8EC64", "#64ABFB", "#FFD978", "#005D81", "#709900"],
-  "Women's Fiction": ["#FF9B0D", "#FF8FB8", "#9565DE", "#90BD11", "#FFE4BC"],
-  "Book Club": ["#BA9DEC", "#7CCFD4", "#FFE4BC", "#FFD978", "#B5AFA6"],
-  "New Books": ["#F24911", "#ED5F93", "#FF8FB8", "#573DE8", "#3AABB1", "#64ABFB"],
-  "Biographies & Memoirs": ["#D97E00", "#FFE4BC", "#D5CFC6", "#755F66", "#005D81"]
-};
+const GENRE_COLORS_OBJ = winterPaletteData;
 
 // Define default images using local files
 const defaultImages = [
@@ -131,6 +119,8 @@ export default function PatternGenerator() {
   } = state;
   
   // Ensure stateImages is always an array
+  const isCollectionSelected = Boolean(COLLECTIONS_OBJ[selectedSizeKey]);
+  const effectiveEmailVariant = isCollectionSelected ? 'both' : emailVariant;
   const safeImages = Array.isArray(stateImages) ? stateImages : [];
   
   
@@ -291,7 +281,7 @@ export default function PatternGenerator() {
           seed: patternSeed,
           overlayStyle,
           books: preloadedBooks,
-          emailVariant,
+          emailVariant: effectiveEmailVariant,
           fontSize,
           lineHeight,
           overlayText,
@@ -379,7 +369,7 @@ export default function PatternGenerator() {
           actions.setProgressMessage(`Compositing ${size.name}...`);
           
           // Handle 'both' variant for email size (1080x1080)
-          if (emailVariant === 'both' && size.width === 1080 && size.height === 1080) {
+          if (effectiveEmailVariant === 'both' && size.width === 1080 && size.height === 1080) {
             console.log('Main thread: Generating both variants for 1080x1080');
             
             // Generate text variant
@@ -429,7 +419,7 @@ export default function PatternGenerator() {
               objectColors,
               backgroundColor,
               books: books || [],
-              emailVariant,
+              emailVariant: effectiveEmailVariant,
               fontSize,
               lineHeight,
               overlayText,
@@ -461,7 +451,7 @@ export default function PatternGenerator() {
     } finally {
       actions.setIsRendering(false);
     }
-  }, [safeImages, colors, selectedSizeKey, overlayAlpha, overlayStyle, overlayColor, patternSeed, getBatchOverlayColor, isWorkerAvailable, generatePatternBatch, COLLECTIONS, SIZES, books, emailVariant, fontSize, lineHeight, overlayText, forceMainThread, actions, backgroundStyle]);
+  }, [safeImages, colors, selectedSizeKey, overlayAlpha, overlayStyle, overlayColor, patternSeed, getBatchOverlayColor, isWorkerAvailable, generatePatternBatch, COLLECTIONS, SIZES, books, effectiveEmailVariant, fontSize, lineHeight, overlayText, forceMainThread, actions, backgroundStyle]);
 
   // Auto-render on first load
   useEffect(() => {
@@ -566,7 +556,6 @@ export default function PatternGenerator() {
         setSelectedSizeKey={actions.setSelectedSizeKey}
         activeSizeKey={activeSizeKey}
         colors={colors}
-        setColors={actions.setColors}
         selectedGenre={selectedGenre}
         onGenreChange={handleGenreChange}
         genreColors={GENRE_COLORS}
@@ -581,12 +570,12 @@ export default function PatternGenerator() {
         isRendering={isRendering}
         error={error}
         generatedPatterns={compositedPatterns}
-        emailVariant={emailVariant}
+        emailVariant={effectiveEmailVariant}
+        isEmailVariantLocked={isCollectionSelected}
         setEmailVariant={actions.setEmailVariant}
         overlayText={overlayText}
         setOverlayText={actions.setOverlayText}
         overlayStyle={overlayStyle}
-        setOverlayStyle={actions.setOverlayStyle}
         fontSize={fontSize}
         setFontSize={actions.setFontSize}
         lineHeight={lineHeight}
@@ -605,9 +594,11 @@ export default function PatternGenerator() {
           patterns={compositedPatterns}
           isRendering={isRendering}
           selectedSizeKey={selectedSizeKey}
+          sizes={SIZES}
           collections={COLLECTIONS}
           onActiveSizeKeyChange={useCallback((key) => actions.setActiveSizeKey(key), [actions])}
-          emailVariant={emailVariant}
+          emailVariant={effectiveEmailVariant}
+          selectedGenre={selectedGenre}
         />
       </CanvasErrorBoundary>
       <ProgressIndicator

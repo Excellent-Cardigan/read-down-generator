@@ -5,6 +5,7 @@ import {
   seededRandom,
   drawOverlayRect,
   drawBookGradientOverlay,
+  drawBookCoverWithShadow,
   applyBookShadow,
   clearBookShadow,
   wrapText,
@@ -691,7 +692,7 @@ export async function compositeOverlayOnBackground({
     // Use same margin/corner logic as before, but draw first
     let margin = 24;
     let cornerRadius = 24;
-    if (size.width === 1080 && size.height === 1080) margin = 48;
+    if (size.width === 1080) margin = 48;
     const rectX = margin;
     const rectY = margin;
     const rectWidth = size.width - margin * 2;
@@ -764,7 +765,7 @@ export async function compositeOverlayOnBackground({
       const offscreenCtx = offscreenCanvas.getContext('2d');
       offscreenCtx.beginPath();
       if (offscreenCtx.roundRect) {
-        offscreenCtx.roundRect(0, 0, bookWidth, BOOK_HEIGHT, 4);
+        offscreenCtx.roundRect(0, 0, bookWidth, BOOK_HEIGHT, 0);
       } else {
         offscreenCtx.moveTo(0 + 4, 0);
         offscreenCtx.lineTo(0 + bookWidth - 4, 0);
@@ -779,13 +780,8 @@ export async function compositeOverlayOnBackground({
       }
       offscreenCtx.clip();
       offscreenCtx.drawImage(bookImg, 0, 0, bookWidth, BOOK_HEIGHT);
-      drawBookGradientOverlay(offscreenCtx, bookWidth, BOOK_HEIGHT);
       offscreenCtx.globalCompositeOperation = 'source-over';
-      cropCtx.save();
-      applyBookShadow(cropCtx);
-      cropCtx.drawImage(offscreenCanvas, currentX, TOP_MARGIN);
-      clearBookShadow(cropCtx);
-      cropCtx.restore();
+      drawBookCoverWithShadow(cropCtx, offscreenCanvas, currentX, TOP_MARGIN);
       currentX += bookWidth + BOOK_SPACING;
     });
   }
@@ -945,7 +941,7 @@ export async function compositeOverlayOnBackground({
         // Create a rounded rectangle clipping path
         bookCtx.beginPath();
         if (bookCtx.roundRect) {
-            bookCtx.roundRect(0, 0, bookWidth, bookHeight, 4);
+            bookCtx.roundRect(0, 0, bookWidth, bookHeight, 0);
         } else {
             // Fallback for browsers that don't support roundRect
             bookCtx.moveTo(0 + 4, 0);
@@ -963,22 +959,186 @@ export async function compositeOverlayOnBackground({
         bookCtx.drawImage(bookImg, 0, 0, bookWidth, bookHeight);
 
         // Add gradient overlay with multiply blend mode
-        drawBookGradientOverlay(bookCtx, bookWidth, bookHeight);
         
         // Reset composite operation
         bookCtx.globalCompositeOperation = 'source-over';
 
         // Draw the processed book from offscreen canvas onto the main canvas
-        cropCtx.save();
-        applyBookShadow(cropCtx);
-        cropCtx.drawImage(bookCanvas, bookX, bookY);
-        clearBookShadow(cropCtx);
-        cropCtx.restore();
+        drawBookCoverWithShadow(cropCtx, bookCanvas, bookX, bookY);
       });
     }
   }
 
+  const socialLayout = getSocialLayout(size);
+  if (socialLayout && overlayStyle !== 'none') {
+    await drawSocialTextAndBooks(cropCtx, {
+      layout: socialLayout,
+      overlayText,
+      fontSize: fontSize || 80,
+      lineHeight: lineHeight || 96,
+      books,
+      textColor: pickOverlayTextColor(overlayStyle === 'solid' ? batchOverlayColor : '#e5dfd6', objectColors),
+    });
+  }
+
   return cropCanvas.toDataURL('image/png');
+}
+
+const SOCIAL_BOOK_GAP = 26;
+const SOCIAL_TEXT_LETTER_SPACING = -2;
+
+const POST_CONTENT_PADDING = 104;
+const STORY_HORIZONTAL_PADDING = 176;
+const STORY_VERTICAL_PADDING = 104;
+
+function getSocialLayout(size) {
+  if (size.width === 1080 && size.height === 1350) {
+    const safeAreaTop = (size.height - size.width) / 2;
+    return {
+      contentBox: {
+        x: POST_CONTENT_PADDING,
+        y: safeAreaTop + POST_CONTENT_PADDING,
+        width: size.width - POST_CONTENT_PADDING * 2,
+        height: size.width - POST_CONTENT_PADDING * 2,
+      },
+      textToBooksGap: 96,
+      maxBookHeight: 380,
+      maxBookRows: 1,
+    };
+  }
+  if (size.width === 1080 && size.height === 1920) {
+    return {
+      contentBox: {
+        x: STORY_HORIZONTAL_PADDING,
+        y: STORY_VERTICAL_PADDING,
+        width: size.width - STORY_HORIZONTAL_PADDING * 2,
+        height: size.height - STORY_VERTICAL_PADDING * 2,
+      },
+      textToBooksGap: 120,
+      maxBookHeight: 400,
+      maxBookRows: 2,
+    };
+  }
+  return null;
+}
+
+function pickOverlayTextColor(overlayBackgroundColor, objectColors) {
+  const backgroundRgb = hexToRgb(overlayBackgroundColor) || { r: 229, g: 223, b: 214 };
+  const backgroundLuminance = (backgroundRgb.r * 0.2126 + backgroundRgb.g * 0.7152 + backgroundRgb.b * 0.0722) / 255;
+  let bestColor = '#000000';
+  let bestContrast = 0;
+  ['#000000', '#FFFFFF', ...objectColors].forEach((candidateColor) => {
+    const candidateRgb = hexToRgb(candidateColor);
+    if (!candidateRgb) return;
+    const contrast = getContrastRatio((candidateRgb.r * 0.2126 + candidateRgb.g * 0.7152 + candidateRgb.b * 0.0722) / 255, backgroundLuminance);
+    if (contrast >= 4.5 && contrast > bestContrast) {
+      bestContrast = contrast;
+      bestColor = candidateColor;
+    }
+  });
+  if (bestContrast < 4.5) {
+    bestColor = getContrastRatio(0, backgroundLuminance) > getContrastRatio(1, backgroundLuminance) ? '#000000' : '#FFFFFF';
+  }
+  return bestColor;
+}
+
+function countWrappedLines(context, text, maxWidth, letterSpacing) {
+  const words = text.split(' ');
+  let currentLine = '';
+  let lineCount = 0;
+  words.forEach((word, wordIndex) => {
+    const testLine = currentLine + word + ' ';
+    const testWidth = context.measureText(testLine).width + (testLine.length - 1) * letterSpacing;
+    if (testWidth > maxWidth && wordIndex > 0) {
+      lineCount += 1;
+      currentLine = word + ' ';
+    } else {
+      currentLine = testLine;
+    }
+  });
+  return lineCount + 1;
+}
+
+function planBookRows(bookAspectRatios, availableWidth, availableHeight, maxBookRows, maxBookHeight) {
+  let bestPlan = null;
+  const maxRowCount = Math.min(bookAspectRatios.length, maxBookRows);
+  for (let rowCount = 1; rowCount <= maxRowCount; rowCount++) {
+    const booksPerRow = Math.ceil(bookAspectRatios.length / rowCount);
+    const rows = [];
+    for (let startIndex = 0; startIndex < bookAspectRatios.length; startIndex += booksPerRow) {
+      rows.push(bookAspectRatios.slice(startIndex, startIndex + booksPerRow).map((aspectRatio, offset) => ({ aspectRatio, bookIndex: startIndex + offset })));
+    }
+    const widthLimitedHeight = Math.min(...rows.map((row) => (
+      (availableWidth - SOCIAL_BOOK_GAP * (row.length - 1)) / row.reduce((total, entry) => total + entry.aspectRatio, 0)
+    )));
+    const heightLimitedHeight = (availableHeight - SOCIAL_BOOK_GAP * (rows.length - 1)) / rows.length;
+    const bookHeight = Math.min(widthLimitedHeight, heightLimitedHeight, maxBookHeight);
+    if (!bestPlan || bookHeight > bestPlan.bookHeight) {
+      bestPlan = { rows, bookHeight };
+    }
+  }
+  return bestPlan;
+}
+
+function drawRoundedBook(context, bookImage, bookX, bookY, bookWidth, bookHeight) {
+  const bookCanvas = document.createElement('canvas');
+  bookCanvas.width = bookWidth;
+  bookCanvas.height = bookHeight;
+  const bookContext = bookCanvas.getContext('2d');
+  bookContext.beginPath();
+  if (bookContext.roundRect) {
+    bookContext.roundRect(0, 0, bookWidth, bookHeight, 0);
+  } else {
+    bookContext.rect(0, 0, bookWidth, bookHeight);
+  }
+  bookContext.clip();
+  bookContext.drawImage(bookImage, 0, 0, bookWidth, bookHeight);
+  bookContext.globalCompositeOperation = 'source-over';
+  drawBookCoverWithShadow(context, bookCanvas, bookX, bookY);
+}
+
+async function drawSocialTextAndBooks(context, { layout, overlayText, fontSize, lineHeight, books, textColor }) {
+  const { contentBox, textToBooksGap, maxBookHeight, maxBookRows } = layout;
+  const trimmedText = (overlayText || '').trim();
+  const bookImages = await Promise.all((books || []).slice(0, 5).map((book) => loadImage(book.source)));
+
+  context.save();
+  context.font = `500 ${fontSize}px 'Shift', Georgia, serif`;
+  const textBlockHeight = trimmedText ? countWrappedLines(context, trimmedText, contentBox.width, SOCIAL_TEXT_LETTER_SPACING) * lineHeight : 0;
+  context.restore();
+
+  const gapBetweenTextAndBooks = trimmedText && bookImages.length > 0 ? textToBooksGap : 0;
+  const booksAvailableHeight = contentBox.height - textBlockHeight - gapBetweenTextAndBooks;
+  const bookPlan = bookImages.length > 0 && booksAvailableHeight > 0
+    ? planBookRows(bookImages.map((bookImage) => bookImage.width / bookImage.height), contentBox.width, booksAvailableHeight, maxBookRows, maxBookHeight)
+    : null;
+  const booksBlockHeight = bookPlan ? bookPlan.rows.length * bookPlan.bookHeight + SOCIAL_BOOK_GAP * (bookPlan.rows.length - 1) : 0;
+
+  const groupHeight = textBlockHeight + (bookPlan ? gapBetweenTextAndBooks + booksBlockHeight : 0);
+  const groupTop = contentBox.y + (contentBox.height - groupHeight) / 2;
+  const centerX = contentBox.x + contentBox.width / 2;
+
+  if (trimmedText) {
+    context.save();
+    context.font = `500 ${fontSize}px 'Shift', Georgia, serif`;
+    context.fillStyle = textColor;
+    wrapText(context, trimmedText, centerX, groupTop + textBlockHeight / 2, contentBox.width, lineHeight, SOCIAL_TEXT_LETTER_SPACING);
+    context.restore();
+  }
+
+  if (bookPlan) {
+    let rowTop = groupTop + textBlockHeight + gapBetweenTextAndBooks;
+    bookPlan.rows.forEach((row) => {
+      const bookWidths = row.map((entry) => bookPlan.bookHeight * entry.aspectRatio);
+      const rowWidth = bookWidths.reduce((total, bookWidth) => total + bookWidth, 0) + SOCIAL_BOOK_GAP * (row.length - 1);
+      let bookX = centerX - rowWidth / 2;
+      row.forEach((entry, positionInRow) => {
+        drawRoundedBook(context, bookImages[entry.bookIndex], bookX, rowTop, bookWidths[positionInRow], bookPlan.bookHeight);
+        bookX += bookWidths[positionInRow] + SOCIAL_BOOK_GAP;
+      });
+      rowTop += bookPlan.bookHeight + SOCIAL_BOOK_GAP;
+    });
+  }
 }
 
 function applyDither(imageData, amount) {

@@ -1,42 +1,106 @@
-
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Button } from '@/components/ui/button';
-import { ImageIcon, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { ImageIcon, ArrowLeft, ArrowRight, Loader2, Download, X, List, ChevronUp, ChevronDown } from 'lucide-react';
 import PropTypes from 'prop-types';
 
-const PatternPreview = React.memo(function PatternPreview({ patterns, isRendering, selectedSizeKey, collections, onActiveSizeKeyChange, emailVariant }) {
+const CHANNEL_BY_SIZE_KEY = {
+  '2000x380': 'Web',
+  '1200x628': 'Web',
+  '1080x1080': 'Email',
+  '1080x1350': 'Social',
+  '1080x1920': 'Social',
+};
+
+const CHANNEL_ORDER = ['Web', 'Email', 'Social', '—'];
+const CHANNEL_ROW_GAP = 16;
+const CHANNEL_ROW_MAX_HEIGHT_SHARE = 0.6;
+
+function greatestCommonDivisor(firstNumber, secondNumber) {
+  return secondNumber === 0 ? firstNumber : greatestCommonDivisor(secondNumber, firstNumber % secondNumber);
+}
+
+function formatAspectRatio(width, height) {
+  const divisor = greatestCommonDivisor(width, height);
+  const reducedWidth = width / divisor;
+  const reducedHeight = height / divisor;
+  if (reducedWidth <= 20 && reducedHeight <= 20) {
+    return `${reducedWidth}:${reducedHeight}`;
+  }
+  return `${(width / height).toFixed(2)}:1`;
+}
+
+function formatFileSize(byteCount) {
+  if (byteCount >= 1024 * 1024) return `${(byteCount / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.round(byteCount / 1024)} KB`;
+}
+
+function downloadPreviewItem(previewItem) {
+  const downloadLink = document.createElement('a');
+  downloadLink.href = previewItem.src;
+  downloadLink.download = `pattern-${previewItem.id}.png`;
+  document.body.appendChild(downloadLink);
+  downloadLink.click();
+  document.body.removeChild(downloadLink);
+}
+
+const PatternPreview = React.memo(function PatternPreview({ patterns, isRendering, selectedSizeKey, sizes, collections, onActiveSizeKeyChange, emailVariant, selectedGenre }) {
   const [activePreviewIndex, setActivePreviewIndex] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState(null);
+  const [lightboxScale, setLightboxScale] = useState('fit');
+  const [isSpecsDrawerOpen, setIsSpecsDrawerOpen] = useState(false);
+  const [channelViewportSize, setChannelViewportSize] = useState({ width: 0, height: 0 });
+  const [fileDetailsById, setFileDetailsById] = useState({});
+  const [channelViewportElement, setChannelViewportElement] = useState(null);
+  const requestedFileSourcesRef = useRef(new Set());
 
   const isCollection = !!collections[selectedSizeKey];
   const patternKeys = useMemo(() => isCollection ? (collections[selectedSizeKey]?.sizes || []).map(s => `${s.width}x${s.height}`) : [selectedSizeKey], [isCollection, collections, selectedSizeKey]);
-  
-  // Handle 'both' variant for email size
-  const currentPatterns = useMemo(() => {
-    console.log('PatternPreview: emailVariant =', emailVariant, 'selectedSizeKey =', selectedSizeKey);
-    console.log('PatternPreview: available patterns =', Object.keys(patterns));
-    console.log('PatternPreview: patternKeys =', patternKeys);
-    
-    // Check if email size (1080x1080) is included in current selection
-    const hasEmailSize = selectedSizeKey === '1080x1080' || patternKeys.includes('1080x1080');
-    
-    if (emailVariant === 'both' && hasEmailSize) {
-      // Look for both text and books variants
-      const textPattern = patterns['1080x1080-text'];
-      const booksPattern = patterns['1080x1080-books'];
-      console.log('PatternPreview: Found email size, textPattern =', !!textPattern, 'booksPattern =', !!booksPattern);
-      
-      if (textPattern && booksPattern) {
-        return { textPattern, booksPattern };
-      }
-    }
-    const regularPatterns = (patternKeys || []).map(key => patterns[key]).filter(Boolean);
-    console.log('PatternPreview: regular patterns count =', regularPatterns.length);
-    return regularPatterns;
-  }, [patternKeys, patterns, emailVariant, selectedSizeKey]);
+  const selectionName = collections[selectedSizeKey]?.name || sizes[selectedSizeKey]?.name || selectedSizeKey;
 
-  // NEW: Track the active size key and notify parent
-  const activeSizeKey = patternKeys[activePreviewIndex] || patternKeys[0];
+  const previewItems = useMemo(() => {
+    const sizeList = isCollection ? collections[selectedSizeKey].sizes : [sizes[selectedSizeKey]].filter(Boolean);
+    return sizeList.flatMap((size) => {
+      const sizeKey = `${size.width}x${size.height}`;
+      const sharedDetails = {
+        sizeKey,
+        dimensions: `${size.width}×${size.height}`,
+        width: size.width,
+        height: size.height,
+        ratio: formatAspectRatio(size.width, size.height),
+        channel: CHANNEL_BY_SIZE_KEY[sizeKey] || '—',
+      };
+      if (sizeKey === '1080x1080' && (patterns[`${sizeKey}-text`] || patterns[`${sizeKey}-books`]) && (emailVariant === 'both' || !patterns[sizeKey])) {
+        return [
+          { ...sharedDetails, id: `${sizeKey}-text`, label: `${size.name} — Text`, src: patterns[`${sizeKey}-text`] },
+          { ...sharedDetails, id: `${sizeKey}-books`, label: `${size.name} — Books`, src: patterns[`${sizeKey}-books`] },
+        ];
+      }
+      return [{ ...sharedDetails, id: sizeKey, label: size.name, src: patterns[sizeKey] }];
+    })
+      .filter((previewItem) => Boolean(previewItem.src))
+      .sort((firstItem, secondItem) => {
+        const channelDifference = CHANNEL_ORDER.indexOf(firstItem.channel) - CHANNEL_ORDER.indexOf(secondItem.channel);
+        if (channelDifference !== 0) return channelDifference;
+        return (firstItem.width / firstItem.height) - (secondItem.width / secondItem.height);
+      });
+  }, [isCollection, collections, selectedSizeKey, sizes, emailVariant, patterns]);
+
+  const channelGroups = useMemo(() => {
+    const groupsByChannel = new Map();
+    previewItems.forEach((previewItem, itemIndex) => {
+      if (!groupsByChannel.has(previewItem.channel)) {
+        groupsByChannel.set(previewItem.channel, []);
+      }
+      groupsByChannel.get(previewItem.channel).push({ previewItem, itemIndex });
+    });
+    return Array.from(groupsByChannel, ([channelName, channelEntries]) => ({ channelName, channelEntries }));
+  }, [previewItems]);
+
+  const safeActiveIndex = activePreviewIndex < previewItems.length ? activePreviewIndex : 0;
+  const activePreviewItem = previewItems[safeActiveIndex];
+
+  const activeSizeKey = activePreviewItem?.sizeKey || patternKeys[0];
   useEffect(() => {
     if (onActiveSizeKeyChange) {
       onActiveSizeKeyChange(activeSizeKey);
@@ -45,74 +109,157 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
 
   useEffect(() => {
     setActivePreviewIndex(0);
+    setLightboxIndex(null);
   }, [selectedSizeKey]);
-  
-  const nextPreview = useCallback(() => setActivePreviewIndex(i => (i + 1) % currentPatterns.length), [currentPatterns.length]);
-  const prevPreview = useCallback(() => setActivePreviewIndex(i => (i - 1 + currentPatterns.length) % currentPatterns.length), [currentPatterns.length]);
+
+  useEffect(() => {
+    if (!channelViewportElement) return undefined;
+    const resizeObserver = new ResizeObserver(() => {
+      setChannelViewportSize({ width: channelViewportElement.clientWidth, height: channelViewportElement.clientHeight });
+    });
+    resizeObserver.observe(channelViewportElement);
+    return () => resizeObserver.disconnect();
+  }, [channelViewportElement]);
+
+  useEffect(() => {
+    if (!isSpecsDrawerOpen) return;
+    previewItems.forEach((previewItem) => {
+      if (requestedFileSourcesRef.current.has(previewItem.src)) return;
+      requestedFileSourcesRef.current.add(previewItem.src);
+      fetch(previewItem.src)
+        .then((response) => response.blob())
+        .then((imageBlob) => {
+          setFileDetailsById((currentDetails) => ({
+            ...currentDetails,
+            [previewItem.id]: {
+              src: previewItem.src,
+              size: imageBlob.size,
+              format: (imageBlob.type.split('/')[1] || 'png').toUpperCase(),
+            },
+          }));
+        })
+        .catch(() => {
+          requestedFileSourcesRef.current.delete(previewItem.src);
+        });
+    });
+  }, [isSpecsDrawerOpen, previewItems]);
+
+  const openLightbox = useCallback((itemIndex) => {
+    setActivePreviewIndex(itemIndex);
+    setLightboxScale('fit');
+    setLightboxIndex(itemIndex);
+  }, []);
+
+  const stepLightbox = useCallback((direction) => {
+    if (lightboxIndex === null || previewItems.length === 0) return;
+    const nextIndex = (lightboxIndex + direction + previewItems.length) % previewItems.length;
+    setActivePreviewIndex(nextIndex);
+    setLightboxIndex(nextIndex);
+  }, [lightboxIndex, previewItems.length]);
+
+  const handleLightboxKeyDown = useCallback((event) => {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stepLightbox(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stepLightbox(-1);
+    }
+  }, [stepLightbox]);
+
+  const lightboxItem = lightboxIndex !== null ? previewItems[lightboxIndex] : null;
+  const channelRowMaxHeight = Math.max(channelViewportSize.height * CHANNEL_ROW_MAX_HEIGHT_SHARE, 160);
+  const hasPreviewItems = !isRendering && previewItems.length > 0;
 
   return (
-    <main className="pc-pattern-preview w-full md:w-2/3 lg:w-3/4 bg-background p-4 md:p-6 flex flex-col items-center justify-center h-screen sticky top-0"
+    <main className="pc-pattern-preview w-full md:w-2/3 lg:w-3/4 bg-background p-4 md:p-6 flex flex-col h-screen sticky top-0"
       style={{ contain: 'layout paint' }}
     >
-      <div className="pc-pattern-carousel w-full h-full bg-card rounded-3xl shadow-sm flex flex-col items-center justify-center p-4 relative overflow-hidden">
+      <div className="pc-pattern-carousel relative w-full h-full flex flex-col gap-6 p-7 bg-card rounded-3xl shadow-sm overflow-hidden">
+        {hasPreviewItems && (
+          <div className="pc-preview-header flex items-center justify-between gap-4 flex-shrink-0">
+            <div className="flex items-baseline gap-3 min-w-0">
+              <h2 className="text-xl font-bold tracking-[-0.01em] text-foreground truncate">{selectionName}</h2>
+              <span className="text-[13px] text-muted-foreground whitespace-nowrap">
+                {previewItems.length} {previewItems.length === 1 ? 'asset' : 'assets'}{selectedGenre ? ` · ${selectedGenre}` : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSpecsDrawerOpen((isOpen) => !isOpen)}
+              aria-expanded={isSpecsDrawerOpen}
+              className={`pc-specs-btn flex items-center gap-2 h-[38px] px-4 rounded-full text-[13px] font-medium transition-colors ${isSpecsDrawerOpen ? 'bg-[#473f39e6] text-white' : 'border border-border text-foreground hover:bg-muted'}`}
+            >
+              <List className="w-3.5 h-3.5" />
+              Specs
+              {isSpecsDrawerOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        )}
+
         <AnimatePresence mode="wait">
           {isRendering ? (
-            <motion.div key="loader" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center justify-center gap-4 text-muted-foreground">
+            <motion.div key="loader" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 flex flex-col items-center justify-center gap-4 text-muted-foreground">
                <Loader2 className="h-16 w-16 animate-spin text-primary"/>
                <p className="text-xl font-medium">Generating your masterpiece...</p>
                <p>This may take a moment.</p>
             </motion.div>
-          ) : (emailVariant === 'both' && currentPatterns.textPattern && currentPatterns.booksPattern) ? (
-            <motion.div key="both-preview" className="w-full h-full flex flex-col items-center justify-center gap-4" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}>
-              <div className="relative w-full flex-grow flex items-center justify-center gap-4">
-                <div className="flex flex-col items-center gap-2">
-                  <img
-                    src={currentPatterns.textPattern}
-                    alt="Text Variant"
-                    className="pc-pattern-carousel-img max-w-full max-h-full object-contain rounded-2xl shadow-2xl"
-                    style={{ maxHeight: 'calc(100vh - 250px)', maxWidth: '45%'}}
-                  />
-                  <span className="text-sm text-muted-foreground font-medium">Text Variant</span>
-                </div>
-                <div className="flex flex-col items-center gap-2">
-                  <img
-                    src={currentPatterns.booksPattern}
-                    alt="Books Variant"
-                    className="pc-pattern-carousel-img max-w-full max-h-full object-contain rounded-2xl shadow-2xl"
-                    style={{ maxHeight: 'calc(100vh - 250px)', maxWidth: '45%'}}
-                  />
-                  <span className="text-sm text-muted-foreground font-medium">Books Variant</span>
-                </div>
-              </div>
-            </motion.div>
-          ) : currentPatterns.length > 0 ? (
-            <motion.div key="preview" className="w-full h-full flex flex-col items-center justify-center gap-4" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}>
-              <div className="relative w-full flex-grow flex items-center justify-center">
-                <img
-                  src={currentPatterns[activePreviewIndex]}
-                  alt="Generated Pattern"
-                  className="pc-pattern-carousel-img max-w-full max-h-full object-contain rounded-2xl shadow-2xl"
-                  style={{ maxHeight: 'calc(100vh - 200px)'}}
-                />
-                {isCollection && currentPatterns.length > 1 && (
-                  <>
-                    <Button onClick={prevPreview} size="icon" className="pc-pattern-carousel-btn absolute left-2 md:left-4 top-1/2 -translate-y-1/2 rounded-full h-12 w-12 bg-black text-white shadow-md hover:bg-white hover:text-black" aria-label="Previous">
-                      <ArrowLeft className="w-5 h-5" />
-                    </Button>
-                    <Button onClick={nextPreview} size="icon" className="pc-pattern-carousel-btn absolute right-2 md:right-4 top-1/2 -translate-y-1/2 rounded-full h-12 w-12 bg-black text-white shadow-md hover:bg-white hover:text-black" aria-label="Next">
-                      <ArrowRight className="w-5 h-5" />
-                    </Button>
-                  </>
-                )}
-              </div>
-              {isCollection && (
-                <div className="pc-pattern-carousel-label flex-shrink-0 flex items-center gap-4 bg-background/80 backdrop-blur-sm p-2 px-4 rounded-full">
-                  <p className="text-foreground font-medium text-sm md:text-base">{collections[selectedSizeKey].sizes[activePreviewIndex].name} ({collections[selectedSizeKey].sizes[activePreviewIndex].width}x{collections[selectedSizeKey].sizes[activePreviewIndex].height})</p>
-                </div>
-              )}
+          ) : previewItems.length > 0 ? (
+            <motion.div
+              key="channels"
+              ref={setChannelViewportElement}
+              className="pc-channel-viewport flex-1 min-h-0 overflow-y-auto flex flex-col gap-8 pr-1"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              {channelGroups.map(({ channelName, channelEntries }) => {
+                const totalAspectRatio = channelEntries.reduce((runningTotal, { previewItem }) => runningTotal + previewItem.width / previewItem.height, 0);
+                const availableRowWidth = channelViewportSize.width - 4 - CHANNEL_ROW_GAP * (channelEntries.length - 1);
+                const channelRowHeight = Math.max(Math.min(availableRowWidth / totalAspectRatio, channelRowMaxHeight), 80);
+                return (
+                  <section key={channelName} className="pc-channel-section flex flex-col gap-3 flex-shrink-0">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      {channelName} <span className="font-normal">· {channelEntries.length}</span>
+                    </h3>
+                    <div className="pc-channel-row flex" style={{ gap: `${CHANNEL_ROW_GAP}px` }}>
+                      {channelEntries.map(({ previewItem, itemIndex }) => {
+                        const channelAssetWidth = Math.floor(channelRowHeight * (previewItem.width / previewItem.height));
+                        return (
+                          <div key={previewItem.id} className="pc-channel-item flex flex-col gap-2.5 flex-shrink-0" style={{ width: `${channelAssetWidth}px` }}>
+                            <button
+                              type="button"
+                              onClick={() => openLightbox(itemIndex)}
+                              className="pc-channel-asset block rounded-lg overflow-hidden cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              style={{ width: `${channelAssetWidth}px`, height: `${Math.floor(channelRowHeight)}px` }}
+                              aria-label={`View ${previewItem.label} larger`}
+                            >
+                              <img src={previewItem.src} alt={previewItem.label} className="w-full h-full object-contain" />
+                            </button>
+                            <div className="pc-channel-caption flex items-center justify-between gap-2 min-w-0">
+                              <p className="text-[13px] font-semibold text-foreground truncate">
+                                {previewItem.label} <span className="font-normal text-muted-foreground">{previewItem.dimensions}</span>
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => downloadPreviewItem(previewItem)}
+                                className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full text-foreground hover:bg-muted"
+                                aria-label={`Download ${previewItem.label}`}
+                                title="Download this size"
+                              >
+                                <Download className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
             </motion.div>
           ) : (
-            <motion.div key="placeholder" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-center text-muted-foreground">
+            <motion.div key="placeholder" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 flex flex-col items-center justify-center text-center text-muted-foreground">
               <div className="w-24 h-24 mx-auto mb-4 bg-primary/10 rounded-full flex items-center justify-center">
                 <ImageIcon className="h-12 w-12 text-primary" />
               </div>
@@ -121,7 +268,168 @@ const PatternPreview = React.memo(function PatternPreview({ patterns, isRenderin
             </motion.div>
           )}
         </AnimatePresence>
+
+        <AnimatePresence>
+          {hasPreviewItems && isSpecsDrawerOpen && (
+            <motion.div
+              key="specs-drawer"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'tween', duration: 0.25, ease: 'easeOut' }}
+              className="pc-specs-drawer absolute inset-x-0 bottom-0 z-20 h-[55%] flex flex-col gap-3 px-7 pt-3 pb-5 bg-card border-t border-border shadow-[0_-12px_32px_rgba(71,63,57,0.12)]"
+            >
+              <div className="flex justify-center flex-shrink-0">
+                <div className="w-10 h-1 rounded-full bg-border" />
+              </div>
+              <div className="flex items-center justify-between flex-shrink-0">
+                <h3 className="text-base font-bold text-foreground">Spec sheet</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsSpecsDrawerOpen(false)}
+                  className="w-[30px] h-[30px] flex items-center justify-center rounded-full bg-background text-foreground hover:bg-muted"
+                  aria-label="Close spec sheet"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="pc-specs-table flex-1 min-h-0 overflow-y-auto">
+                <div className="pc-specs-head sticky top-0 z-10 flex items-center gap-5 pb-2.5 bg-card border-b border-border text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                  <span className="w-[120px] flex-shrink-0">Preview</span>
+                  <span className="flex-1 min-w-[140px]">Asset</span>
+                  <span className="w-[110px] flex-shrink-0">Pixels</span>
+                  <span className="w-[70px] flex-shrink-0">Ratio</span>
+                  <span className="w-[80px] flex-shrink-0">Channel</span>
+                  <span className="w-[110px] flex-shrink-0">File</span>
+                  <span className="w-[34px] flex-shrink-0 text-right">Get</span>
+                </div>
+                {previewItems.map((previewItem, itemIndex) => {
+                  const fileDetails = fileDetailsById[previewItem.id];
+                  return (
+                    <div key={previewItem.id} className="pc-specs-row flex items-center gap-5 py-3 border-b border-muted">
+                      <button
+                        type="button"
+                        onClick={() => openLightbox(itemIndex)}
+                        className="w-[120px] h-[72px] flex-shrink-0 flex items-center justify-center rounded-md bg-background cursor-zoom-in"
+                        aria-label={`View ${previewItem.label} larger`}
+                      >
+                        <img src={previewItem.src} alt="" className="max-w-full max-h-full object-contain" />
+                      </button>
+                      <span className="flex-1 min-w-[140px] text-[15px] font-semibold text-foreground truncate">{previewItem.label}</span>
+                      <span className="w-[110px] flex-shrink-0 font-mono text-[13px] text-foreground">{previewItem.dimensions}</span>
+                      <span className="w-[70px] flex-shrink-0 font-mono text-[13px] text-muted-foreground">{previewItem.ratio}</span>
+                      <span className="w-[80px] flex-shrink-0 text-[13px] text-muted-foreground">{previewItem.channel}</span>
+                      <span className="w-[110px] flex-shrink-0 text-[13px] text-muted-foreground">
+                        {fileDetails && fileDetails.src === previewItem.src ? `${fileDetails.format} · ${formatFileSize(fileDetails.size)}` : '…'}
+                      </span>
+                      <div className="w-[34px] flex-shrink-0 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => downloadPreviewItem(previewItem)}
+                          className="w-[34px] h-[34px] flex items-center justify-center rounded-full border border-border text-foreground hover:bg-muted"
+                          aria-label={`Download ${previewItem.label}`}
+                          title="Download this size"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
+
+      <DialogPrimitive.Root open={lightboxItem !== null} onOpenChange={(isOpen) => { if (!isOpen) setLightboxIndex(null); }}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="pc-lightbox-overlay fixed inset-0 z-50 bg-black/85" />
+          <DialogPrimitive.Content
+            onKeyDown={handleLightboxKeyDown}
+            className="pc-lightbox fixed inset-0 z-50 flex flex-col focus:outline-none"
+          >
+            {lightboxItem && (
+              <>
+                <div className="pc-lightbox-bar flex items-center justify-between gap-4 px-4 py-3 text-white">
+                  <div className="min-w-0">
+                    <DialogPrimitive.Title className="text-sm md:text-base font-medium truncate">{lightboxItem.label}</DialogPrimitive.Title>
+                    <DialogPrimitive.Description className="text-xs text-white/60">
+                      {lightboxItem.dimensions}{previewItems.length > 1 ? ` · ${lightboxIndex + 1} of ${previewItems.length}` : ''}
+                    </DialogPrimitive.Description>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center gap-1 p-1 rounded-full bg-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxScale('fit')}
+                        aria-pressed={lightboxScale === 'fit'}
+                        className={`h-7 px-3 rounded-full text-xs font-medium transition-colors ${lightboxScale === 'fit' ? 'bg-white text-black' : 'text-white hover:bg-white/20'}`}
+                      >
+                        Fit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxScale('actual')}
+                        aria-pressed={lightboxScale === 'actual'}
+                        className={`h-7 px-3 rounded-full text-xs font-medium transition-colors ${lightboxScale === 'actual' ? 'bg-white text-black' : 'text-white hover:bg-white/20'}`}
+                      >
+                        100%
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadPreviewItem(lightboxItem)}
+                      className="h-9 w-9 flex items-center justify-center rounded-full text-white hover:bg-white/20"
+                      aria-label="Download this size"
+                      title="Download this size"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                    <DialogPrimitive.Close className="h-9 w-9 flex items-center justify-center rounded-full text-white hover:bg-white/20" aria-label="Close">
+                      <X className="w-5 h-5" />
+                    </DialogPrimitive.Close>
+                  </div>
+                </div>
+
+                <div
+                  className={`pc-lightbox-stage relative flex-1 min-h-0 flex ${lightboxScale === 'fit' ? 'overflow-hidden p-4 md:p-8' : 'overflow-auto'}`}
+                  onClick={(event) => { if (event.target === event.currentTarget) setLightboxIndex(null); }}
+                >
+                  <img
+                    src={lightboxItem.src}
+                    alt={lightboxItem.label}
+                    className={`m-auto ${lightboxScale === 'fit' ? 'max-w-full max-h-full object-contain' : 'max-w-none'}`}
+                    style={lightboxScale === 'actual' ? { width: `${lightboxItem.width}px` } : undefined}
+                  />
+                </div>
+
+                {previewItems.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => stepLightbox(-1)}
+                      className="pc-lightbox-prev fixed left-4 top-1/2 -translate-y-1/2 h-12 w-12 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-white hover:text-black"
+                      aria-label="Previous"
+                    >
+                      <ArrowLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepLightbox(1)}
+                      className="pc-lightbox-next fixed right-4 top-1/2 -translate-y-1/2 h-12 w-12 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-white hover:text-black"
+                      aria-label="Next"
+                    >
+                      <ArrowRight className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </main>
   );
 });
@@ -130,9 +438,11 @@ PatternPreview.propTypes = {
   patterns: PropTypes.object.isRequired,
   isRendering: PropTypes.bool.isRequired,
   selectedSizeKey: PropTypes.string.isRequired,
+  sizes: PropTypes.object.isRequired,
   collections: PropTypes.object.isRequired,
   onActiveSizeKeyChange: PropTypes.func,
   emailVariant: PropTypes.string,
+  selectedGenre: PropTypes.string,
 };
 
 export default PatternPreview;

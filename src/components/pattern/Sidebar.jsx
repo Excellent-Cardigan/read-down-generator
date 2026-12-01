@@ -1,8 +1,6 @@
 
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import SizeSelector from './SizeSelector';
-import GenreSelector from './GenreSelector';
-import ColorPalette from './ColorPalette';
 import BookUploader from './BookUploader';
 import KeyboardShortcutsModal from './KeyboardShortcutsModal';
 import FolderImagePicker from './FolderImagePicker';
@@ -13,14 +11,12 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Wand2, Loader2, Terminal, Scaling, Download, Book, LayoutTemplate, Type, EyeOff, Square, CheckSquare, Palette, Layers, Upload, Sparkles } from 'lucide-react';
+import { Wand2, Loader2, Terminal, Download, Upload, Sparkles } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import PropTypes from 'prop-types';
 import { useDebounce } from '../../hooks/useDebounce';
-import summerPaletteData from '../../data/2025-summer-palette-by-genre.json';
-import fallPaletteData from '../../data/2025-fall-palette-by-genre.json';
 import { fetchAIPrompts, generateAIBackground } from '@/services/api';
 
 const DownloadButtons = React.memo(function DownloadButtons({
@@ -77,10 +73,9 @@ function Sidebar({
   setSelectedSizeKey,
   activeSizeKey,
   colors,
-  setColors,
   selectedGenre,
   onGenreChange,
-  // genreColors, // available but using currentPalette instead
+  genreColors,
   images,
   setImages,
   backgroundStyle,
@@ -93,11 +88,11 @@ function Sidebar({
   error,
   generatedPatterns,
   emailVariant,
+  isEmailVariantLocked,
   setEmailVariant,
   overlayText,
   setOverlayText,
   overlayStyle,
-  setOverlayStyle,
   fontSize,
   setFontSize,
   lineHeight,
@@ -108,7 +103,6 @@ function Sidebar({
   onAIBackgroundGenerated,
   onColorsExtracted,
 }) {
-  const [paletteSeason, setPaletteSeason] = React.useState('Summer');
   const [pickerStyle, setPickerStyle] = React.useState(null);
   const [uploadOpen, setUploadOpen] = React.useState(false);
   const [showAIPromptPicker, setShowAIPromptPicker] = useState(false);
@@ -155,28 +149,21 @@ function Sidebar({
     }
   };
 
-  
-  // Choose the palette based on toggle
-  const currentPalette = paletteSeason === 'Summer' ? summerPaletteData : fallPaletteData;
-
-  // When palette or genre changes, update colors
-  React.useEffect(() => {
-    if (selectedGenre && currentPalette[selectedGenre]) {
-      setColors(currentPalette[selectedGenre]);
-    }
-  }, [paletteSeason, selectedGenre, currentPalette, setColors]);
 
   const isCollection = !!collections[selectedSizeKey];
   const patternKeys = useMemo(() => (
-    isCollection ? (collections[selectedSizeKey]?.sizes || []).map(s => `${s.width}x${s.height}`) : [selectedSizeKey]
-  ), [isCollection, collections, selectedSizeKey]);
+    (isCollection ? (collections[selectedSizeKey]?.sizes || []).map(s => `${s.width}x${s.height}`) : [selectedSizeKey])
+      .flatMap(key => (generatedPatterns[`${key}-text`] || generatedPatterns[`${key}-books`]) && (isCollection || !generatedPatterns[key])
+        ? [`${key}-text`, `${key}-books`]
+        : [key])
+  ), [isCollection, collections, selectedSizeKey, generatedPatterns]);
   const currentPatterns = useMemo(() => (
     (patternKeys || []).map(key => generatedPatterns[key]).filter(Boolean)
   ), [patternKeys, generatedPatterns]);
   // Use activeSizeKey for all conditional logic
   const isHomepageSize = activeSizeKey === '1200x628';
-  const isEmailSize = activeSizeKey === '1080x1080';
-  const isOverlayApplicable = isHomepageSize || isEmailSize;
+  const isEmailSize = Boolean(activeSizeKey?.startsWith('1080x'));
+  const isInstagramSize = activeSizeKey === '1080x1350' || activeSizeKey === '1080x1920';
 
   // Local state for text editing (no auto-sync, only updates on button click)
   const [localOverlayText, setLocalOverlayText] = React.useState(overlayText);
@@ -204,94 +191,73 @@ function Sidebar({
   // Note: Overlay alpha is now updated manually via the "Update Opacity" button
 
   return (
-    <div className="pc-sidebar w-full md:w-1/3 lg:w-1/4 bg-muted border-r border-border h-screen overflow-y-auto flex flex-col gap-5 min-h-full"
-      style={{ 
+    <div className="pc-sidebar w-full md:w-1/3 lg:w-1/4 bg-muted border-r border-border h-screen overflow-y-auto flex flex-col gap-4 px-4 pt-5 min-h-full"
+      style={{
         contain: 'layout paint',
         scrollbarGutter: 'stable'
       }}
     >
-      <header className="pc-sidebar-header px-5 pt-4">
-        <h1 className="text-2xl font-bold text-foreground/90 tracking-tight">Background Generator</h1>
-        <p className="text-sm text-muted-foreground">Create unique background patterns for your assets.</p>
+      <header className="pc-sidebar-header flex flex-col gap-0.5 px-1">
+        <h1 className="text-[22px] leading-tight font-bold tracking-[-0.02em] text-foreground">Background Generator</h1>
+        <p className="text-[13px] text-muted-foreground">Create unique background patterns for your assets.</p>
       </header>
-      {/* Pattern Generation Settings - These trigger full re-renders */}
-      <div className="pc-pattern-generation bg-card rounded-xl border border-border p-4 space-y-4 mx-4">
-        <div className="flex items-center gap-2 mb-2">
-          <Wand2 className="w-5 h-5 text-muted-foreground" />
-          <Label className="text-sm font-medium text-muted-foreground">Background Generation</Label>
-        </div>
-        
-        <div className="pc-output-size space-y-2">
-          <div className="flex items-center gap-2">
-            <Scaling className="w-5 h-5 text-muted-foreground" />
-            <Label className="text-sm font-medium text-muted-foreground">Output Size</Label>
-          </div>
-          <SizeSelector
-            sizes={sizes}
-            collections={collections}
-            selectedSizeKey={selectedSizeKey}
-            setSelectedSizeKey={setSelectedSizeKey}
-          />
-        </div>
-        
-        {/* Unified Color & Genre Section */}
-        <div className="pc-palette-section space-y-3 mx-4">
-          <div className="pc-palette-headline flex items-center gap-2">
-            <Palette className="w-5 h-5 text-muted-foreground" />
-            <Label className="text-sm font-medium text-muted-foreground">Color Palette</Label>
-          </div>
-          
-          <div className="pc-palette-card bg-background rounded-lg border border-border/50 p-4 space-y-4">
-            {/* Season & Genre Selection */}
-            <div className="space-y-3">
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Season & Genre</Label>
-                <div className="flex items-center gap-2 mb-2">
-                  <Button
-                    onClick={() => setPaletteSeason('Summer')}
-                    className={`h-7 px-3 text-xs border border-border bg-background text-foreground hover:bg-[#756f66] hover:text-white transition-all${paletteSeason === 'Summer' ? ' bg-[#473f39e6] text-white border-none shadow-sm' : ''}`}
-                  >
-                    Summer
-                  </Button>
-                  <Button
-                    onClick={() => setPaletteSeason('Fall')}
-                    className={`h-7 px-3 text-xs border border-border bg-background text-foreground hover:bg-[#756f66] hover:text-white transition-all${paletteSeason === 'Fall' ? ' bg-[#473f39e6] text-white border-none shadow-sm' : ''}`}
-                  >
-                    Fall
-                  </Button>
-                </div>
-              </div>
-              
-              {/* Genre Selection with visual connection */}
-              <div className="space-y-2">
-                <GenreSelector
-                  selectedGenre={selectedGenre}
-                  onGenreChange={onGenreChange}
-                  genreColors={currentPalette}
-                />
+
+      <div className="pc-output-size flex flex-col gap-2.5 p-3.5 bg-card rounded-xl border border-border">
+        <Label className="text-[13px] font-medium text-muted-foreground">Output Size</Label>
+        <SizeSelector
+          sizes={sizes}
+          collections={collections}
+          selectedSizeKey={selectedSizeKey}
+          setSelectedSizeKey={setSelectedSizeKey}
+        />
+      </div>
+
+      <div className="pc-palette-section flex flex-col gap-2.5 p-3.5 bg-card rounded-xl border border-border">
+        <Label className="text-[13px] font-medium text-muted-foreground">Color Palette</Label>
+        <div className="pc-palette-card flex flex-col gap-4 p-3.5 bg-background rounded-[10px] border border-border">
+            <div className="flex flex-col gap-1.5">
+              <Label className="text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]">Winter 2027</Label>
+              <div className="pc-genre-list flex flex-col gap-0.5">
+                {Object.entries(genreColors).map(([genreName, [darkColor, lightColor]]) => {
+                  const isSelectedGenre = genreName === selectedGenre;
+                  return (
+                    <button
+                      key={genreName}
+                      type="button"
+                      onClick={() => onGenreChange(genreName)}
+                      aria-pressed={isSelectedGenre}
+                      className={`pc-genre-row flex items-center gap-2.5 w-full px-2 py-1.5 rounded-md text-left text-[13px] transition-colors ${isSelectedGenre ? 'bg-[#473f39e6] text-white' : 'text-foreground hover:bg-muted'}`}
+                    >
+                      <span className="pc-genre-pair relative w-[22px] h-[22px] flex-shrink-0">
+                        <span className="absolute top-0 left-0 w-[15px] h-[15px]" style={{ backgroundColor: darkColor }} />
+                        <span className="absolute bottom-0 right-0 w-[15px] h-[15px]" style={{ backgroundColor: lightColor }} />
+                      </span>
+                      <span>{genreName}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            
-            {/* Color Swatches */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium text-muted-foreground/80 uppercase tracking-wide">Current Colors</Label>
-                <span className="text-xs text-muted-foreground">{colors.length}/8 colors</span>
+
+            <div className="flex flex-col gap-2">
+              <Label className="text-[11px] font-medium text-muted-foreground uppercase tracking-[0.06em]">Current Colors</Label>
+              <div className="pc-current-colors flex flex-wrap items-center gap-2">
+                {colors.map((currentColor) => (
+                  <span
+                    key={currentColor}
+                    className="pc-current-swatch w-8 h-8 rounded-full border-2 border-white shadow-sm"
+                    style={{ backgroundColor: currentColor }}
+                    title={currentColor}
+                  />
+                ))}
               </div>
-              <ColorPalette 
-                colors={colors}
-                setColors={setColors}
-              />
             </div>
-          </div>
         </div>
-        
-        <div className="pc-upload-section space-y-2">
+      </div>
+
+      <div className="pc-upload-section flex flex-col gap-2.5 p-3.5 bg-card rounded-xl border border-border">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Layers className="w-5 h-5 text-muted-foreground" />
-              <Label className="text-sm font-medium text-muted-foreground">Background Style</Label>
-            </div>
+            <Label className="text-[13px] font-medium text-muted-foreground">Background Style</Label>
             <Button
               variant="ghost"
               size="icon"
@@ -348,46 +314,14 @@ function Sidebar({
               setBackgroundStyle('custom');
             }}
           />
-        </div>
       </div>
 
-      {/* Overlay Settings - These only affect overlays, not the background pattern */}
-      <div className="pc-overlay-settings bg-card rounded-xl border border-border p-4 space-y-4 mx-4">
-        <div className="flex items-center gap-2 mb-2">
-          <LayoutTemplate className="w-5 h-5 text-muted-foreground" />
-          <Label className="text-sm font-medium text-muted-foreground">Overlay Settings</Label>
-          <div className="text-xs text-muted-foreground/70 ml-auto">Changes instantly</div>
+      <div className="pc-overlay-settings flex flex-col gap-4 p-3.5 bg-card rounded-xl border border-border">
+        <div className="flex items-center justify-between">
+          <Label className="text-[13px] font-medium text-muted-foreground">Overlay Settings</Label>
+          <div className="text-xs text-muted-foreground/70">Changes instantly</div>
         </div>
         
-        {isOverlayApplicable && (
-          <div className="space-y-3">
-              <Label className="text-sm font-medium text-muted-foreground">Overlay Style</Label>
-              <RadioGroup value={overlayStyle} onValueChange={setOverlayStyle} className="flex flex-col gap-3 pt-1">
-                  <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="none" id="o-none" />
-                      <Label htmlFor="o-none" className="flex items-center gap-1 text-sm">
-                          <EyeOff className="w-4 h-4 text-muted-foreground"/> 
-                          None
-                      </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="transparent" id="o-transparent" />
-                      <Label htmlFor="o-transparent" className="flex items-center gap-1 text-sm">
-                          <Square className="w-4 h-4 text-muted-foreground"/> 
-                          Transparent
-                      </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="solid" id="o-solid" />
-                      <Label htmlFor="o-solid" className="flex items-center gap-1 text-sm">
-                          <CheckSquare className="w-4 h-4 text-muted-foreground"/> 
-                          Solid
-                      </Label>
-                  </div>
-              </RadioGroup>
-          </div>
-        )}
-
         {overlayStyle === 'solid' && (
           <div className="space-y-3">
             <div className="space-y-2">
@@ -414,6 +348,7 @@ function Sidebar({
 
         {isEmailSize && overlayStyle !== 'none' && (
           <div className="space-y-3">
+            {!isEmailVariantLocked && !isInstagramSize && (
             <div className="space-y-2">
               <Label className="text-sm font-medium text-muted-foreground">Email Variant</Label>
               <RadioGroup value={emailVariant} onValueChange={setEmailVariant} className="flex gap-4 pt-1">
@@ -431,14 +366,12 @@ function Sidebar({
                   </div>
               </RadioGroup>
             </div>
+            )}
 
-            {(emailVariant === 'text' || emailVariant === 'both') && (
+            {(isInstagramSize || emailVariant === 'text' || emailVariant === 'both') && (
               <div className="space-y-4 pt-2">
                   <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                          <Type className="w-5 h-5 text-muted-foreground" />
-                          <Label className="text-sm font-medium text-muted-foreground">Overlay Text</Label>
-                      </div>
+                      <Label className="text-sm font-medium text-muted-foreground">Overlay Text</Label>
                       <Textarea 
                           value={localOverlayText}
                           onChange={(e) => setLocalOverlayText(e.target.value)}
@@ -491,12 +424,9 @@ function Sidebar({
           </div>
         )}
 
-        {(isHomepageSize && overlayStyle !== 'none') || (isEmailSize && overlayStyle !== 'none' && (emailVariant === 'books' || emailVariant === 'both')) ? (
+        {(isHomepageSize && overlayStyle !== 'none') || (isEmailSize && overlayStyle !== 'none' && (isInstagramSize || emailVariant === 'books' || emailVariant === 'both')) ? (
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Book className="w-5 h-5 text-muted-foreground" />
-              <Label className="text-sm font-medium text-muted-foreground">Book Covers</Label>
-            </div>
+            <Label className="text-sm font-medium text-muted-foreground">Book Covers</Label>
             <BookUploader
               books={books || []}
               setBooks={setBooks}
@@ -507,11 +437,9 @@ function Sidebar({
         ) : null}
       </div>
       
-      <div className="flex-grow flex flex-col gap-5 mx-4">
+      <div className="flex-grow" />
 
-      </div>
-
-      <div className="pc-sidebar-footer pt-4 space-y-3 sticky bottom-0 bg-muted px-4 pb-0">
+      <div className="pc-sidebar-footer pt-4 space-y-3 sticky bottom-0 bg-muted -mx-4 px-4 pb-0">
         {error && (
           <Alert variant="destructive" className="mb-4">
             <Terminal className="h-4 w-4" />
@@ -573,7 +501,6 @@ Sidebar.propTypes = {
   setSelectedSizeKey: PropTypes.func.isRequired,
   activeSizeKey: PropTypes.string.isRequired,
   colors: PropTypes.array.isRequired,
-  setColors: PropTypes.func.isRequired,
   selectedGenre: PropTypes.string.isRequired,
   onGenreChange: PropTypes.func.isRequired,
   genreColors: PropTypes.object.isRequired,
@@ -588,11 +515,11 @@ Sidebar.propTypes = {
   error: PropTypes.string,
   generatedPatterns: PropTypes.object.isRequired,
   emailVariant: PropTypes.string.isRequired,
+  isEmailVariantLocked: PropTypes.bool,
   setEmailVariant: PropTypes.func.isRequired,
   overlayText: PropTypes.string.isRequired,
   setOverlayText: PropTypes.func.isRequired,
   overlayStyle: PropTypes.string.isRequired,
-  setOverlayStyle: PropTypes.func.isRequired,
   fontSize: PropTypes.number.isRequired,
   setFontSize: PropTypes.func.isRequired,
   lineHeight: PropTypes.number.isRequired,
